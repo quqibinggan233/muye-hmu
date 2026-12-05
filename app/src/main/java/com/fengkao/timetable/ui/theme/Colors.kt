@@ -27,8 +27,9 @@ val InkDark: Color get() = if (themeDark) Color(0xF5FFFFFF) else Color(0xFF1D1D1
 val InkMid: Color get() = if (themeDark) Color(0xBDEBEBF5) else Color(0xB83C3C43)
 val InkGray: Color get() = if (themeDark) Color(0x85EBEBF5) else Color(0x6B3C3C43)
 
-// ---------------- 有梧主强调色：RGB 23 / 75 / 142 ----------------
-val BrandGreen: Color get() = Color(0xFF174B8E)
+// ---------------- 有梧主强调色：RGB 23 / 75 / 142（深色模式前景改用高对比亮蓝） ----------------
+val BrandGreen: Color get() = if (themeDark) Color(0xFF1E5EB5) else Color(0xFF174B8E)
+val BrandInk: Color get() = if (themeDark) Color(0xFF7CB8FF) else Color(0xFF174B8E)
 val BrandGreenSoft: Color get() = if (themeDark) Color(0xFF132C4F) else Color(0xFFE8EDF4)
 
 // ---------------- 玻璃材质分层（亮：白系；暗：深灰 tile 系） ----------------

@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +59,7 @@ import com.fengkao.timetable.data.model.CourseBlock
 import com.fengkao.timetable.ui.MainViewModel
 import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.BrandGreenSoft
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CardWhite
 import com.fengkao.timetable.ui.theme.Hairline
 import com.fengkao.timetable.ui.theme.InkDark
@@ -79,7 +79,6 @@ import com.fengkao.timetable.ui.xuexitong.XuexitongWebDialog
 import com.hmu.muye.data.jw.ChaoxingDirectLoginDialog
 import com.hmu.muye.data.jw.ExamNote
 import com.hmu.muye.data.jw.GradeItem
-import com.hmu.muye.data.parcel.IdentityCodeShortcuts
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,6 +98,7 @@ fun StudyScreen(
     var showJwLogin by rememberSaveable { mutableStateOf(false) }
     var showXuexitongLogin by rememberSaveable { mutableStateOf(false) }
     var webTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var autoEvalTasks by remember { mutableStateOf<List<com.fengkao.timetable.data.xuexitong.TaskItem>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         studyModel.refreshSessionState()
@@ -150,7 +150,7 @@ fun StudyScreen(
                         if (state.jwConnected) "教务已连接" else "登录超星教务",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (state.jwConnected) BrandGreen else InkMid,
+                        color = if (state.jwConnected) BrandInk else InkMid,
                     )
                 }
             }
@@ -199,6 +199,7 @@ fun StudyScreen(
                 busy = xuexitong.busy,
                 courses = courses,
                 now = System.currentTimeMillis(),
+                evalComment = xuexitong.evalComment,
                 embedded = true,
                 contentBottomPadding = 124.dp,
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -210,9 +211,16 @@ fun StudyScreen(
                 onArchiveRead = { xuexitongModel.archiveRead() },
                 onTaskDone = { key, done -> xuexitongModel.setTaskDone(key, done) },
                 onConnect = { showXuexitongLogin = true },
-                onOpenChaoxing = { target -> XuexitongLauncher.open(context, target) },
+                onOpenChaoxing = { target ->
+                    if (!XuexitongLauncher.openInApp(context, target)) {
+                        val fallbackUrl = target.url?.takeIf { it.isNotBlank() } ?: XuexitongLauncher.WEB_NOTICE
+                        webTarget = (target.title?.takeIf { it.isNotBlank() } ?: "学习通详情") to fallbackUrl
+                    }
+                },
                 onOpenUrl = { pageTitle, targetUrl -> webTarget = pageTitle to targetUrl },
                 onApplyChange = { mainModel.setTab(0) },
+                onEvalCommentChange = xuexitongModel::setEvalComment,
+                onStartAutoEval = { list -> autoEvalTasks = list },
             )
         } else {
             Column(
@@ -243,12 +251,6 @@ fun StudyScreen(
                         onPeriodChange = studyModel::updatePeriodQuery,
                         onDayChange = studyModel::updateDayOfWeek,
                         onQuery = studyModel::queryEmptyRooms,
-                    )
-                    StudySubTab.LIBRARY -> LibrarySection(
-                        savedUrl = state.libraryUrl,
-                        onSaveUrl = studyModel::saveLibraryUrl,
-                        onOpenWeChat = { IdentityCodeShortcuts.openWeChat(context) },
-                        onOpenUrl = { IdentityCodeShortcuts.openUrl(context, it) },
                     )
                     StudySubTab.XUEXITONG -> Unit
                 }
@@ -298,6 +300,16 @@ fun StudyScreen(
             },
         )
     }
+
+    if (autoEvalTasks.isNotEmpty()) {
+        com.fengkao.timetable.ui.xuexitong.EvaluationAutoRunnerDialog(
+            tasks = autoEvalTasks,
+            commentText = xuexitong.evalComment,
+            cookies = xuexitongModel.webViewCookies(),
+            onTaskCompleted = { key -> xuexitongModel.setTaskDone(key, true) },
+            onDismiss = { autoEvalTasks = emptyList() },
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -319,7 +331,7 @@ private fun GradesSection(
                 )
             }
             TextButton(onClick = onRefresh, enabled = !state.busy) {
-                Text(if (state.busy) "查询中…" else "刷新成绩", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+                Text(if (state.busy) "查询中…" else "刷新成绩", color = BrandInk, fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -332,7 +344,7 @@ private fun GradesSection(
         if (!state.jwConnected) {
             Spacer(Modifier.height(10.dp))
             OutlinedButton(onClick = onOpenLogin, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Text("先登录超星教务网页（支持验证码）", color = BrandGreen)
+                Text("先登录超星教务网页（支持验证码）", color = BrandInk)
             }
         }
     }
@@ -442,7 +454,7 @@ private fun GradeRow(item: GradeItem) {
             item.scoreText.ifBlank { "—" },
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
-            color = if (item.passed) BrandGreen else Color(0xFFD64541),
+            color = if (item.passed) BrandInk else Color(0xFFD64541),
         )
     }
 }
@@ -491,9 +503,9 @@ private fun ExamsSection(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("考试便签 (${state.examNotes.size} 条)", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = InkDark, modifier = Modifier.weight(1f))
             TextButton(onClick = { showAddNote = true }) {
-                Icon(Icons.Outlined.Add, null, tint = BrandGreen, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.Add, null, tint = BrandInk, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("便签", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+                Text("便签", color = BrandInk, fontWeight = FontWeight.SemiBold)
             }
         }
         if (state.examNotes.isEmpty()) {
@@ -621,57 +633,8 @@ private fun EmptyRoomsSection(
                 if (idx > 0) HorizontalDivider(color = Hairline)
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     Text("${room.building} ${room.roomName}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = InkDark, modifier = Modifier.weight(1f))
-                    Text(room.freePeriods.ifBlank { "空闲" }, fontSize = 12.sp, color = BrandGreen)
+                    Text(room.freePeriods.ifBlank { "空闲" }, fontSize = 12.sp, color = BrandInk)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibrarySection(
-    savedUrl: String,
-    onSaveUrl: (String) -> Unit,
-    onOpenWeChat: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-) {
-    var draftUrl by rememberSaveable(savedUrl) { mutableStateOf(savedUrl) }
-    StudyCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Outlined.MenuBook, null, tint = BrandGreen, modifier = Modifier.size(26.dp))
-            Column(Modifier.weight(1f)) {
-                Text("河牧图书馆座位预约", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = InkDark)
-                Text("学校当前主要通过图书馆微信公众号提供选座功能", fontSize = 12.sp, color = InkGray)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = onOpenWeChat,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = Color.White),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("一键打开微信前往预约", fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(14.dp))
-        OutlinedTextField(
-            value = draftUrl,
-            onValueChange = { draftUrl = it },
-            label = { Text("可选：填入复制出的图书馆网页预约链接") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { onSaveUrl(draftUrl) }, modifier = Modifier.weight(1f)) {
-                Text("保存链接")
-            }
-            OutlinedButton(
-                onClick = { if (draftUrl.isNotBlank()) onOpenUrl(draftUrl) },
-                enabled = draftUrl.isNotBlank(),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("直接打开链接")
             }
         }
     }

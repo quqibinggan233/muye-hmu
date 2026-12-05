@@ -45,6 +45,9 @@ import com.fengkao.timetable.data.xuexitong.TaskKind
 import com.fengkao.timetable.data.xuexitong.TaskStatus
 import com.fengkao.timetable.data.xuexitong.XuexitongNotice
 import com.fengkao.timetable.ui.glass.liquidPress
+import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandGreenSoft
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.IsDark
 
 /**
@@ -144,8 +147,8 @@ fun TaskCard(
                     closed -> StatusTag("已结束", NoticeMeta, NoticeCapsule)
                     hasCountdown -> StatusTag(
                         if (urgent) "⏰ $countdown" else countdown,
-                        if (urgent) Color(0xFFE94814) else NoticeSub,
-                        if (urgent) Color(0xFFFFF1EC) else NoticeCapsule,
+                        if (urgent) (if (IsDark) Color(0xFFFF9B7A) else Color(0xFFE94814)) else NoticeSub,
+                        if (urgent) (if (IsDark) Color(0xFF3A2018) else Color(0xFFFFF1EC)) else NoticeCapsule,
                         borderColor = if (urgent) Color(0x33E94814) else null,
                     )
                 }
@@ -192,11 +195,11 @@ fun TaskCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (onOpenTarget != null && task.latest.attachmentUrl.isNotBlank()) {
+                if (task.latest.attachmentUrl.isNotBlank() || task.latest.numericNoticeId != null || onOpenTarget != null) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "直达 ↗",
-                        color = NoticeBlue,
+                        "去学习通 ↗",
+                        color = BrandInk,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -204,8 +207,8 @@ fun TaskCard(
                         softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(NoticeCapsule)
-                            .liquidPress(pressedScale = 0.92f, onClick = onOpenTarget)
+                            .background(BrandGreenSoft)
+                            .liquidPress(pressedScale = 0.92f, onClick = onOpenChaoxing)
                             .padding(horizontal = 11.dp, vertical = 6.dp),
                     )
                 }
@@ -314,27 +317,15 @@ fun TaskDetailDialog(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "去学习通",
-                    color = NoticeSub,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(NoticeCapsule)
-                        .liquidPress(pressedScale = 0.94f, onClick = onOpenChaoxing)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                )
-                Text(
-                    "直达原页面 ↗",
+                    "去学习通 ↗",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(NoticeBlue)
-                        .liquidPress(pressedScale = 0.94f, onClick = onOpenDirect)
+                        .background(BrandGreen)
+                        .liquidPress(pressedScale = 0.94f, onClick = onOpenChaoxing)
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
@@ -350,11 +341,10 @@ fun TaskDetailDialog(
  */
 @Composable
 private fun DoneToggle(done: Boolean, onToggle: () -> Unit) {
-    // 外观与「去提交 ↗」完全同一套（浅蓝底 + 蓝粗体），否则灰底灰字看起来像标签、
-    // 不像按钮，用户不会去点它。
+    // 外观与「去提交 ↗」完全同一套，深浅色均保持高对比度。
     Text(
         if (done) "✓ 已完成" else "标记完成",
-        color = if (done) Color.White else Color(0xFF1560BD),
+        color = if (done) Color.White else NoticeBlue,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Bold,
@@ -362,7 +352,7 @@ private fun DoneToggle(done: Boolean, onToggle: () -> Unit) {
         softWrap = false,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (done) NoticeBlue else Color(0xFFE5F2FF))
+            .background(if (done) BrandGreen else NoticeBlueSoft)
             .liquidPress(pressedScale = 0.92f, onClick = onToggle)
             .padding(horizontal = 13.dp, vertical = 6.dp),
     )
@@ -514,7 +504,7 @@ fun ChangeCard(
                 ChangeKind.CANCEL -> CancelBlock(change)
                 ChangeKind.SYNC_HINT -> Text(
                     "⚠︎ ${change.excerpt.ifBlank { "原文未给出具体时间，需到教务系统确认" }}",
-                    color = Color(0xFF92400E),
+                    color = if (IsDark) Color(0xFFFCD34D) else Color(0xFF92400E),
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -523,7 +513,7 @@ fun ChangeCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFFEF6E7))
+                        .background(if (IsDark) Color(0x28F59E0B) else Color(0xFFFEF6E7))
                         .border(1.dp, Color(0x33B7791F), RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 )
@@ -553,7 +543,7 @@ fun ChangeCard(
                 Spacer(Modifier.weight(1f))
                 Text(
                     if (applied) "✓ 已写入课表" else "改课表",
-                    color = if (applied) Color(0xFF047857) else Color.White,
+                    color = if (applied) (if (IsDark) Color(0xFF6EE7B7) else Color(0xFF047857)) else Color.White,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -561,7 +551,7 @@ fun ChangeCard(
                     softWrap = false,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (applied) Color(0xFFECFDF5) else NoticeBlue)
+                        .background(if (applied) (if (IsDark) Color(0xFF12332B) else Color(0xFFECFDF5)) else BrandGreen)
                         .then(
                             if (applied) Modifier
                             else Modifier.liquidPress(pressedScale = 0.94f, onClick = onApply)
@@ -605,7 +595,7 @@ private fun NoticeRawDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color.White)
+                .background(NoticeCard)
                 .padding(18.dp),
         ) {
             Text(

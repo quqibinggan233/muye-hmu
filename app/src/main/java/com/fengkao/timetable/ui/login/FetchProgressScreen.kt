@@ -38,10 +38,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandGreenSoft
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CardWhite
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
 import com.fengkao.timetable.ui.theme.InkMid
+import com.fengkao.timetable.ui.theme.IsDark
 import com.fengkao.timetable.ui.theme.SageBg
 
 /**
@@ -82,7 +85,7 @@ fun FetchProgressScreen(
                     Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFFDECEC)),
+                        .background(if (com.fengkao.timetable.ui.theme.IsDark) Color(0xFF3A1D1F) else Color(0xFFFDECEC)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -106,7 +109,7 @@ fun FetchProgressScreen(
                     Icon(
                         Icons.Outlined.CloudDownload,
                         contentDescription = null,
-                        tint = BrandGreen,
+                        tint = BrandInk,
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -119,15 +122,15 @@ fun FetchProgressScreen(
             if (!failed) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = BrandGreen,
-                    trackColor = Color(0xFFE8ECDF),
+                    color = BrandInk,
+                    trackColor = BrandGreenSoft,
                 )
             } else {
                 LinearProgressIndicator(
                     progress = { 1f },
                     modifier = Modifier.fillMaxWidth(),
                     color = Color(0xFFD64545),
-                    trackColor = Color(0xFFE8ECDF),
+                    trackColor = BrandGreenSoft,
                 )
             }
 
@@ -137,7 +140,7 @@ fun FetchProgressScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFF6F8F1))
+                    .background(if (IsDark) Color(0xFF25252B) else Color(0xFFF6F8F1))
                     .verticalScroll(logScroll)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .height(132.dp),
@@ -180,7 +183,7 @@ fun FetchProgressScreen(
             } else {
                 Spacer(Modifier.height(16.dp))
                 CircularProgressIndicator(
-                    color = BrandGreen,
+                    color = BrandInk,
                     strokeWidth = 2.5.dp,
                     modifier = Modifier.size(22.dp),
                 )

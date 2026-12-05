@@ -1121,7 +1121,7 @@ private fun PrisonIndexCard(p: StatsCalculator.PrisonIndex) {
                     StatsCalculator.DAY_AM -> INDIGO to Color.White
                     StatsCalculator.DAY_PM -> AMBER to Color.White
                     StatsCalculator.DAY_BUSY -> BUSY_TRACK to TEXT_SUB
-                    else -> Color(0xFFF2F4F8) to TEXT_WEAK
+                    else -> (if (com.fengkao.timetable.ui.theme.IsDark) Color(0xFF2C2C34) else Color(0xFFF2F4F8)) to TEXT_WEAK
                 }
                 Box(
                     Modifier

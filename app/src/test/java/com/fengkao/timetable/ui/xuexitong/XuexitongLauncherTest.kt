@@ -55,31 +55,56 @@ class XuexitongLauncherTest {
     }
 
     @Test
-    fun `fromNotice prioritizes attachmentUrl over numericNoticeId and falls back cleanly`() {
+    fun `fromNotice routes homework to ResCourseTask and normal notice with idCode to ResNotice`() {
+        val hexId = "0123456789ABCDEF0123456789ABCDEF"
         val withAttachment = XuexitongNotice(
-            id = "ID-1",
+            id = hexId,
             title = "作业:《高等数学》第三次作业",
             category = NoticeCategory.HOMEWORK,
-            attachmentUrl = "https://mooc1-api.chaoxing.com/examApi/intoexamorwork?taskrefId=1&courseId=2",
+            attachmentUrl = "https://mooc1-2.chaoxing.com/examApi/intoexamorwork?taskrefId=1&courseId=2",
             numericNoticeId = 556677,
         )
-        val attachmentLink = requireNotNull(
-            XuexitongLauncher.buildDeepLink(XuexitongLaunchTarget.fromNotice(withAttachment))
+        val taskLink = requireNotNull(
+            XuexitongLauncher.buildDeepLink(XuexitongLaunchTarget.fromNotice(withAttachment, preferNativeNotice = false))
         )
-        val attachmentParams = decodeRawQuery(URI(attachmentLink).rawQuery)
-        assertEquals("1", attachmentParams["sharebacktype"])
-        assertEquals(withAttachment.attachmentUrl, attachmentParams["url"])
-        assertEquals("《高等数学》第三次作业", attachmentParams["title"])
+        val taskParams = decodeRawQuery(URI(taskLink).rawQuery)
+        assertEquals("12", taskParams["sharebacktype"])
+        val taskResInfo = org.json.JSONObject(requireNotNull(taskParams["resInfo"]))
+        assertEquals("100000033", taskResInfo.getString("cataid"))
+        val taskContent = org.json.JSONObject(taskResInfo.getString("content"))
+        val extraInfo = org.json.JSONObject(taskContent.getString("extraInfo"))
+        assertEquals(2, extraInfo.getInt("toolbarType"))
+        assertEquals("https://mooc1-api.chaoxing.com/examApi/intoexamorwork?taskrefId=1&courseId=2", extraInfo.getString("url"))
 
-        val noticeWithNumericId = XuexitongNotice(
-            id = "ID-2",
+        val normalNotice = XuexitongNotice(
+            id = hexId,
             title = "关于期中考试考场安排的通知",
             category = NoticeCategory.ANNOUNCEMENT,
             attachmentUrl = "",
             numericNoticeId = 556677,
         )
-        val noticeLink = XuexitongLauncher.buildDeepLink(XuexitongLaunchTarget.fromNotice(noticeWithNumericId))
-        assertEquals("chaoxingshareback://xuexitong.com?sharebacktype=4&noticeId=556677", noticeLink)
+        val noticeLink = requireNotNull(
+            XuexitongLauncher.buildDeepLink(XuexitongLaunchTarget.fromNotice(normalNotice, preferNativeNotice = true))
+        )
+        val noticeParams = decodeRawQuery(URI(noticeLink).rawQuery)
+        assertEquals("12", noticeParams["sharebacktype"])
+        val noticeResInfo = org.json.JSONObject(requireNotNull(noticeParams["resInfo"]))
+        assertEquals("100000028", noticeResInfo.getString("cataid"))
+        assertEquals(hexId, noticeResInfo.getString("key"))
+        val noticeContent = org.json.JSONObject(noticeResInfo.getString("content"))
+        assertEquals(hexId, noticeContent.getString("idCode"))
+
+        val noticeWithNumericOnly = XuexitongNotice(
+            id = "ID-2",
+            title = "通知",
+            category = NoticeCategory.ANNOUNCEMENT,
+            attachmentUrl = "",
+            numericNoticeId = 556677,
+        )
+        val numericLink = XuexitongLauncher.buildDeepLink(
+            XuexitongLaunchTarget.fromNotice(noticeWithNumericOnly, preferNativeNotice = true)
+        )
+        assertEquals("chaoxingshareback://xuexitong.com?sharebacktype=4&noticeId=556677", numericLink)
 
         val plainNotice = XuexitongNotice(
             id = "ID-3",
@@ -92,16 +117,19 @@ class XuexitongLauncherTest {
             XuexitongLauncher.buildDeepLink(XuexitongLaunchTarget.fromNotice(plainNotice))
         )
         val fallbackParams = decodeRawQuery(URI(fallbackLink).rawQuery)
-        assertEquals("1", fallbackParams["sharebacktype"])
-        assertEquals(XuexitongLauncher.WEB_NOTICE, fallbackParams["url"])
+        assertEquals("12", fallbackParams["sharebacktype"])
     }
 
     @Test
-    fun `normalizeUrl upgrades cleartext chaoxing and cldisk urls to https`() {
+    fun `normalizeUrl upgrades cleartext chaoxing and rewrites mooc1-2 examApi`() {
         val raw = "http://newes.chaoxing.com/newesMobile/goQuestion?source=2&id=1"
         val upgraded = "https://newes.chaoxing.com/newesMobile/goQuestion?source=2&id=1"
         assertEquals(upgraded, XuexitongLauncher.normalizeUrl(raw))
         assertEquals("https://d0.cldisk.com/download/abc", XuexitongLauncher.normalizeUrl("http://d0.cldisk.com/download/abc"))
+        assertEquals(
+            "https://mooc1-api.chaoxing.com/examApi/intoexamorwork?taskrefId=1",
+            XuexitongLauncher.normalizeUrl("http://mooc1-2.chaoxing.com/examApi/intoexamorwork?taskrefId=1"),
+        )
         assertEquals("http://example.com/page", XuexitongLauncher.normalizeUrl("http://example.com/page"))
 
         val deepLink = requireNotNull(XuexitongLauncher.buildWebDeepLink(raw, "教学评价"))

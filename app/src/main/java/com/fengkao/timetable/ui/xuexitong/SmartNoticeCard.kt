@@ -78,6 +78,8 @@ data class NextClassUi(
     val dayPeriod: String = "",
     /** 正在上课或距上课 ≤ 30 分钟：自动把课程模式置顶。 */
     val autoFocus: Boolean = false,
+    /** 对应课表里的课程实体：点卡片时打开本课详情（含作业与通知）。 */
+    val course: CourseBlock? = null,
 )
 
 /** 上下拖动超过该距离（px）才切到另一张卡，避免误触。 */
@@ -114,44 +116,71 @@ fun SmartNoticeCard(
     backdrop: Backdrop,
     onOpenCenter: () -> Unit,
     onConnect: () -> Unit,
+    onOpenCourse: (CourseBlock) -> Unit = {},
 ) {
     val autoFocus = nextClass?.autoFocus == true
     val canToggle = nextClass != null
     val scope = rememberCoroutineScope()
 
-    // 牌堆模型：整数位表示「当前谁在最上面」，小数部分表示「最上面这张被抽走了多少」。
-    // 只允许向上抽（向下拖会被夹到 0），抽满一张后整数位进一，等效于把抽走的牌塞回
-    // 牌堆底部、露出下一张——两张卡就这样循环对调。
-    val pos = remember { Animatable(if (autoFocus && canToggle) 1f else 0f) }
+    var currentFace by remember { androidx.compose.runtime.mutableIntStateOf(if (autoFocus && canToggle) 1 else 0) }
+    val dragOffsetPx = remember { Animatable(0f) }
     LaunchedEffect(autoFocus, canToggle) {
-        if (!canToggle) return@LaunchedEffect
-        val target = if (autoFocus) 1f else 0f
-        pos.animateTo(target, tween(220))
+        if (!canToggle) {
+            currentFace = 0
+            dragOffsetPx.snapTo(0f)
+        } else {
+            currentFace = if (autoFocus) 1 else 0
+            dragOffsetPx.snapTo(0f)
+        }
     }
 
-    val topIndex = floor(pos.value).toInt() and 1
-    val pull = (pos.value - floor(pos.value)).coerceIn(0f, 1f)
-
     var heightPx by remember { mutableFloatStateOf(0f) }
+    val travel = topCardTravel(heightPx)
+    val dragVal = dragOffsetPx.value
+    val pull = (kotlin.math.abs(dragVal) / travel).coerceIn(0f, 1f)
+    val topIndex = currentFace
 
     val unread = notices.firstOrNull { it.serverUnread && it.id !in locallyReadIds }
         ?: notices.firstOrNull()
     val visual = unread?.let { noticeCourseVisual(it, courses) }
     val onBodyClick = if (loggedIn && !sessionExpired) onOpenCenter else onConnect
 
-    /** 松手后吸附：抽过 35% 或甩得够快就进到下一张，否则弹回原位。 */
+    /** 松手后吸附：上滑或下滑超过 28% 或甩动够快就翻到另一面，否则弹回。 */
     fun settle(velocity: Float) {
         if (!canToggle) return
-        val base = floor(pos.value)
-        val goNext = velocity < -900f || (velocity <= 900f && pull > 0.35f)
-        val target = if (goNext) base + 1f else base
+        val cur = dragOffsetPx.value
+        val goNext = kotlin.math.abs(cur) > travel * 0.28f || kotlin.math.abs(velocity) > 650f
         scope.launch {
-            pos.animateTo(
-                target,
-                spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+            if (goNext) {
+                val sign = if (cur != 0f) {
+                    if (cur < 0f) -1f else 1f
+                } else {
+                    if (velocity <= 0f) -1f else 1f
+                }
+                dragOffsetPx.animateTo(
+                    sign * travel,
+                    spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+                )
+                currentFace = currentFace xor 1
+                dragOffsetPx.snapTo(0f)
+            } else {
+                dragOffsetPx.animateTo(
+                    0f,
+                    spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                )
+            }
+        }
+    }
+
+    fun toggleByTap() {
+        if (!canToggle) return
+        scope.launch {
+            dragOffsetPx.animateTo(
+                -travel,
+                spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
             )
-            // 落位后把整数位折回 0/1，避免越累越大；奇偶不变所以画面不会跳
-            pos.snapTo(pos.value % 2f)
+            currentFace = currentFace xor 1
+            dragOffsetPx.snapTo(0f)
         }
     }
 
@@ -160,42 +189,30 @@ fun SmartNoticeCard(
             .fillMaxWidth()
             .onSizeChanged { heightPx = it.height.toFloat() }
             .clipToBounds()
-            .pointerInput(canToggle) {
+            .pointerInput(canToggle, travel) {
                 if (!canToggle) return@pointerInput
-                var drag = 0f
+                var lastDrag = 0f
                 detectVerticalDragGestures(
-                    onDragStart = { drag = 0f },
+                    onDragStart = { lastDrag = 0f },
                     onDragCancel = {
-                        drag = 0f
+                        lastDrag = 0f
                         settle(0f)
                     },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
-                        drag += dragAmount
-                        // 只认向上：向下拖产生负增量，夹到 0 后牌堆纹丝不动
-                        val travel = -dragAmount / topCardTravel(heightPx)
-                        if (travel <= 0f) return@detectVerticalDragGestures
-                        val base = floor(pos.value)
-                        val next = base + (pos.value - base + travel).coerceAtMost(1f)
-                        scope.launch { pos.snapTo(next) }
+                        lastDrag = dragAmount
+                        val next = (dragOffsetPx.value + dragAmount).coerceIn(-travel, travel)
+                        scope.launch { dragOffsetPx.snapTo(next) }
                     },
-                    onDragEnd = { settle(drag * 12f) },
+                    onDragEnd = { settle(lastDrag * 20f) },
                 )
             },
     ) {
-    // clipToBounds 让上滑的卡从顶部被切走。
-    // 不再在卡下面垫「牌堆露边」：那两截半透明玻璃条落在浅灰画布上会读成
-    // 一圈奇怪的灰影，尤其两个下圆角处像楼梯。卡自身就是一块整玻璃。
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         Box(Modifier.fillMaxWidth()) {
             val entering = topIndex xor 1
-            // 先画即将露出的那张（在下层），再画被抽走的那张（盖在上面），
-            // 于是上滑时就是「上面这张自己走掉，露出底下那张」。
             Box(
                 Modifier.graphicsLayer {
-                    // 露出面：从 0.94 弹到 1.0，只缩放不平移。
-                    // 静止时必须完全不可见——卡面是半透明玻璃，直接叠着会把下面
-                    // 那张的文字透上来，看着像重影。
                     val s = 0.94f + 0.06f * pull
                     scaleX = s
                     scaleY = s
@@ -204,22 +221,16 @@ fun SmartNoticeCard(
             ) {
                 ModeCard(backdrop, entering, unread, visual, unreadCount, loggedIn,
                     sessionExpired, lastFetchAt, nextClass, tasks, now, changesCount, active = pull > 0.5f,
-                    onBodyClick, onToggleMode = { advance(scope, pos) }, onOpenCenter)
+                    onBodyClick, onToggleMode = ::toggleByTap, onOpenCenter, onOpenCourse)
             }
             Box(
                 Modifier.graphicsLayer {
-                    // 被抽走那张：完整地向上移出可见区，由 clipToBounds 裁掉，
-                    // 不做淡出——半透明玻璃一旦降 alpha，下面那张的文字就会
-                    // 透上来，看着像重影。
-                    translationY = -pull * topCardTravel(heightPx)
+                    translationY = dragVal
                     val s = 1f - 0.02f * pull
                     scaleX = s
                     scaleY = s
                 },
             ) {
-                // 被抽走的这张在拖动时要盖住下面那张：玻璃卡面是半透明的，
-                // 不垫一层实底就会把下层的文字透上来。静止时这层透明度为 0，
-                // 所以玻璃质感不受影响。
                 Box(
                     Modifier
                         .matchParentSize()
@@ -229,7 +240,7 @@ fun SmartNoticeCard(
                 )
                 ModeCard(backdrop, topIndex, unread, visual, unreadCount, loggedIn,
                     sessionExpired, lastFetchAt, nextClass, tasks, now, changesCount, active = pull < 0.5f,
-                    onBodyClick, onToggleMode = { advance(scope, pos) }, onOpenCenter)
+                    onBodyClick, onToggleMode = ::toggleByTap, onOpenCenter, onOpenCourse)
             }
         }
     }
@@ -311,6 +322,7 @@ private fun ModeCard(
     onBodyClick: () -> Unit,
     onToggleMode: () -> Unit,
     onOpenCenter: () -> Unit,
+    onOpenCourse: (CourseBlock) -> Unit,
 ) {
     if (index == 1 && nextClass != null) {
         ClassMode(
@@ -318,7 +330,7 @@ private fun ModeCard(
             nextClass = nextClass,
             unreadCount = unreadCount,
             active = active,
-            onBodyClick = onOpenCenter,
+            onBodyClick = { nextClass.course?.let(onOpenCourse) ?: onOpenCenter() },
             onToggleMode = onToggleMode,
         )
     } else {
@@ -503,8 +515,8 @@ private fun NoticeMode(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 30.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                    .padding(start = 16.dp, end = 30.dp, top = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 // ── 第一行：类型标 + 课程名（左）｜ 倒计时（右）
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -565,7 +577,7 @@ private fun NoticeMode(
                     MetaChip(summary)
                     Spacer(Modifier.weight(1f))
                     if (nextClass != null) {
-                        SwitchHint("上滑看下节课 ↑", active, onToggleMode)
+                        SwitchHint("上下滑看下节课 ⇅", active, onToggleMode)
                     } else {
                         Text(
                             "展开中心 ›",
@@ -607,8 +619,8 @@ private fun ClassMode(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 30.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                    .padding(start = 16.dp, end = 30.dp, top = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 // ── 第一行：状态标 + 星期节次（左）｜ 开始时间（右）
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -665,7 +677,7 @@ private fun ClassMode(
                     }
                     Spacer(Modifier.weight(1f))
                     SwitchHint(
-                        if (unreadCount > 0) "上滑看通知 ($unreadCount) ↑" else "上滑看通知 ↑",
+                        if (unreadCount > 0) "上下滑看通知 ($unreadCount) ⇅" else "上下滑看通知 ⇅",
                         active,
                         onToggleMode,
                     )

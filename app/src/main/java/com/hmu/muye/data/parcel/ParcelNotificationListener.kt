@@ -28,7 +28,7 @@ class ParcelNotificationListener : NotificationListenerService() {
         if (combined.isBlank()) return
 
         val app = applicationContext as? TimetableApp ?: return
-        app.container.parcels.ingestText(combined, source = "通知栏")
+        app.container.parcels.ingestAll(combined, source = "通知栏")
     }
 
     private fun isCandidatePackage(pkg: String): Boolean {
@@ -41,6 +41,7 @@ class ParcelNotificationListener : NotificationListenerService() {
             "mms", "messaging", "sms",
             "tencent.mm",
             "cainiao", "taobao", "pinduoduo", "jingdong", "jd.", "sfexpress", "fcbox",
+            "tuxi", "mama", "express", "kuaidi", "yunda", "zto", "sto", "yto", "jitu",
         )
 
         fun isEnabled(context: Context): Boolean {

@@ -303,4 +303,29 @@ class NoticeExtractTest {
         assertEquals(3 to 5, b.toStartPeriod!! to b.toEndPeriod!!)
         assertEquals(6 to 8, a.fromStartPeriod!! to a.fromEndPeriod!!)
     }
+
+    @Test
+    fun `CourseMatch 忽略括号班级后缀且 cw 合成作业与通知去重`() {
+        assertTrue(CourseMatch.matches("生物化学（2026-2027-1）", "生物化学"))
+        assertTrue(CourseMatch.matches("大学英语读写3(公共必修课)-教学-65", "《大学英语读写3》第一次作业"))
+
+        val noticeTask = notice(
+            "noticeHex1",
+            "作业通知",
+            "课程名称：生物化学\n作业名称：实验报告一\n结束时间：2026-12-01 23:59",
+            kind = "work",
+            url = "https://mooc1-api.chaoxing.com/examApi/intoexamorwork?taskrefId=999",
+        )
+        val syntheticCourseWork = notice(
+            "cw:24001_777111",
+            "作业:《生物化学（2026-2027-1）》实验报告一",
+            "课程名称：生物化学（2026-2027-1）\n作业名称：实验报告一",
+            kind = "work",
+            attachment = "实验报告一",
+            url = "https://mooc1.chaoxing.com/mooc2/work/dowork?courseId=24001&workId=777111",
+        )
+        val merged = NoticeExtract.buildTasks(listOf(syntheticCourseWork, noticeTask), now = 0L)
+        assertEquals(1, merged.size)
+        assertEquals("noticeHex1", merged.single().latest.id)
+    }
 }

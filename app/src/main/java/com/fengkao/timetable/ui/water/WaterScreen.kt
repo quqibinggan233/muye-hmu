@@ -58,7 +58,8 @@ private fun WaterScreenContent(model: WaterViewModel, embedded: Boolean) {
     var manual by rememberSaveable { mutableStateOf(false) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { it.contents?.let { code -> model.bind(code, fromScan = true) } }
     fun scan() { scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-        .setPrompt("扫描饮水设备二维码").setBeepEnabled(false).setOrientationLocked(false)) }
+        .setCaptureActivity(com.hmu.muye.ui.scan.PortraitCaptureActivity::class.java)
+        .setPrompt("扫描饮水设备二维码").setBeepEnabled(false).setOrientationLocked(true)) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) scan() else model.message("未开启相机权限，可手动输入设备编号")
     }

@@ -38,8 +38,8 @@ import com.fengkao.timetable.data.update.ApkUpdater
 import com.fengkao.timetable.data.update.UpdateChecker
 import com.fengkao.timetable.data.update.UpdateDownloadState
 import com.fengkao.timetable.data.update.UpdateInfo
-import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.BrandGreenSoft
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CardWhite
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
@@ -119,24 +119,24 @@ fun UpdateDialog(
                                 LinearProgressIndicator(
                                     progress = { p },
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-                                    color = BrandGreen,
+                                    color = BrandInk,
                                     trackColor = BrandGreenSoft,
                                 )
                                 Text(
                                     "正在下载 ${ApkUpdater.formatBytes(downloadState.downloadedBytes)} / ${ApkUpdater.formatBytes(downloadState.totalBytes)}（${(p * 100).toInt()}%）",
                                     fontSize = 12.sp,
-                                    color = BrandGreen,
+                                    color = BrandInk,
                                 )
                             } else {
                                 LinearProgressIndicator(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-                                    color = BrandGreen,
+                                    color = BrandInk,
                                     trackColor = BrandGreenSoft,
                                 )
                                 Text(
                                     "正在下载 ${ApkUpdater.formatBytes(downloadState.downloadedBytes)}…",
                                     fontSize = 12.sp,
-                                    color = BrandGreen,
+                                    color = BrandInk,
                                 )
                             }
                         }
@@ -145,10 +145,10 @@ fun UpdateDialog(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-                                color = BrandGreen,
+                                color = BrandInk,
                                 trackColor = BrandGreenSoft,
                             )
-                            Text("正在校验安装包完整性（SHA-256）…", fontSize = 12.sp, color = BrandGreen)
+                            Text("正在校验安装包完整性（SHA-256）…", fontSize = 12.sp, color = BrandInk)
                         }
                     }
                     is UpdateDownloadState.ReadyToInstall -> {
@@ -156,7 +156,7 @@ fun UpdateDialog(
                             if (canInstall) "安装包已就绪，请点击下方确认覆盖安装。"
                             else "安装包已下载完成，需先在系统设置中允许本应用安装未知来源应用，授权后将自动继续。",
                             fontSize = 12.sp,
-                            color = BrandGreen,
+                            color = BrandInk,
                             lineHeight = 18.sp,
                         )
                     }
@@ -182,17 +182,17 @@ fun UpdateDialog(
                 is UpdateDownloadState.ReadyToInstall -> {
                     if (canInstall) {
                         TextButton(onClick = { onInstallApk(downloadState.apkFile) }) {
-                            Text("立即安装", color = BrandGreen, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("立即安装", color = BrandInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         TextButton(onClick = { ApkUpdater.openUnknownSourcesSettings(context) }) {
-                            Text("去授权安装", color = BrandGreen, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("去授权安装", color = BrandInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
                 is UpdateDownloadState.Error -> {
                     TextButton(onClick = onStartDownload) {
-                        Text("重试下载", color = BrandGreen, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("重试下载", color = BrandInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 UpdateDownloadState.Idle -> {
@@ -203,7 +203,7 @@ fun UpdateDialog(
                     ) {
                         Text(
                             if (info.apkUrl != null) "应用内更新" else "查看发布页",
-                            color = BrandGreen,
+                            color = BrandInk,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -215,7 +215,7 @@ fun UpdateDialog(
             when (downloadState) {
                 is UpdateDownloadState.Downloading,
                 is UpdateDownloadState.Verifying -> {
-                    TextButton(onClick = onOpenBrowser) { Text("改用浏览器下载", color = BrandGreen, fontSize = 13.sp) }
+                    TextButton(onClick = onOpenBrowser) { Text("改用浏览器下载", color = BrandInk, fontSize = 13.sp) }
                 }
                 is UpdateDownloadState.ReadyToInstall -> {
                     TextButton(onClick = onLater) { Text("稍后安装", color = InkGray, fontSize = 13.sp) }
@@ -223,7 +223,7 @@ fun UpdateDialog(
                 is UpdateDownloadState.Error -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = onLater) { Text("关闭", color = InkGray, fontSize = 13.sp) }
-                        TextButton(onClick = onOpenBrowser) { Text("浏览器下载", color = BrandGreen, fontSize = 13.sp) }
+                        TextButton(onClick = onOpenBrowser) { Text("浏览器下载", color = BrandInk, fontSize = 13.sp) }
                     }
                 }
                 UpdateDownloadState.Idle -> {
@@ -261,7 +261,7 @@ fun UpdateRow(
                     latest != null -> "发现新版本 ${latest.version}"
                     else -> "检查更新"
                 },
-                color = if (latest != null) BrandGreen else InkDark,
+                color = if (latest != null) BrandInk else InkDark,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -282,7 +282,7 @@ fun UpdateRow(
         TextButton(onClick = onCheck, enabled = !checking) {
             Text(
                 if (latest != null) "更新" else "检查",
-                color = if (checking) InkGray else BrandGreen,
+                color = if (checking) InkGray else BrandInk,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier

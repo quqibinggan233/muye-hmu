@@ -71,4 +71,29 @@ class NoticeMergeTest {
         )
         assertEquals(listOf("new", "mid", "old"), result.notices.map { it.id })
     }
+
+    @Test
+    fun unreadCountExcludesHiddenTasksAndExpiredNotices() {
+        val now = 20L * 86_400_000L
+        val hw = notice("hw1", now - 1_000L).copy(category = NoticeCategory.HOMEWORK)
+        val eval = notice("ev1", now - 1_000L).copy(category = NoticeCategory.EVALUATION)
+        val cw = notice("cw:1_2", now - 1_000L).copy(category = NoticeCategory.HOMEWORK)
+        val stale = notice("old1", now - 15L * 86_400_000L).copy(category = NoticeCategory.ANNOUNCEMENT)
+        val fresh = notice("ann1", now - 1_000L).copy(category = NoticeCategory.ANNOUNCEMENT)
+
+        val result = mergeNotices(
+            fetched = listOf(hw, eval, cw, stale, fresh),
+            old = emptyList(),
+            locallyRead = emptySet(),
+            firstBaseline = true,
+            maxAgeMillis = 21L * 86_400_000L,
+            nowMillis = now,
+        )
+        assertEquals(1, result.unreadCount)
+        assertEquals(false, isVisibleRawNotice(hw, nowMillis = now))
+        assertEquals(false, isVisibleRawNotice(eval, nowMillis = now))
+        assertEquals(false, isVisibleRawNotice(cw, nowMillis = now))
+        assertEquals(false, isVisibleRawNotice(stale, nowMillis = now))
+        assertEquals(true, isVisibleRawNotice(fresh, nowMillis = now))
+    }
 }

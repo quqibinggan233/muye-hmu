@@ -37,21 +37,22 @@ object HmuCampusDirectory {
     )
 
     val DEFAULT_PERIOD_TIMES: List<PeriodTime> = listOf(
-        PeriodTime(1, 8, 20, 9, 5),
-        PeriodTime(2, 9, 15, 10, 0),
-        PeriodTime(3, 10, 20, 11, 5),
-        PeriodTime(4, 11, 15, 12, 0),
-        PeriodTime(5, 14, 0, 14, 45),
-        PeriodTime(6, 14, 55, 15, 40),
-        PeriodTime(7, 16, 0, 16, 45),
-        PeriodTime(8, 16, 55, 17, 40),
-        PeriodTime(9, 19, 0, 19, 45),
-        PeriodTime(10, 19, 55, 20, 40),
-        PeriodTime(11, 20, 50, 21, 35),
-        PeriodTime(12, 21, 45, 22, 30),
+        PeriodTime(1, 8, 0, 8, 45),
+        PeriodTime(2, 8, 55, 9, 40),
+        PeriodTime(3, 10, 0, 10, 45),
+        PeriodTime(4, 10, 55, 11, 40),
+        PeriodTime(5, 11, 50, 12, 35),
+        PeriodTime(6, 14, 30, 15, 15),
+        PeriodTime(7, 15, 25, 16, 10),
+        PeriodTime(8, 16, 30, 17, 15),
+        PeriodTime(9, 17, 25, 18, 10),
+        PeriodTime(10, 19, 0, 19, 45),
+        PeriodTime(11, 19, 55, 20, 40),
+        PeriodTime(12, 20, 50, 21, 35),
     )
 
     val CALENDAR_NOTES: List<DirectoryEntry> = listOf(
+        DirectoryEntry("龙子湖参考作息", "上午 1-5 节 08:00–12:35 · 下午 6-9 节 14:30–18:10 · 晚上 10-12 节 19:00–21:35（单节 45 分钟，同步学习通课表自动校准）"),
         DirectoryEntry("教务系统入口", "超星综合教学管理：hnuahe.jw.chaoxing.com", "https://hnuahe.jw.chaoxing.com/admin/login"),
         DirectoryEntry("秋季学期参考", "一般 9 月初开课，共 16–18 教学周（可在「我的 → 学期设置」微调第一周周一）"),
         DirectoryEntry("春季学期参考", "一般 2 月末 / 3 月初开课，共 16–18 教学周"),
@@ -62,9 +63,6 @@ object HmuCampusDirectory {
         DirectoryEntry("龙子湖校区地址", "郑州市郑东新区龙子湖高校园区龙子湖北路 6 号"),
         DirectoryEntry("饮水设备", "慧生活 798（已升级 3.1.10 协议，支持启停、余额与账单查看）"),
         DirectoryEntry("浴室洗澡", "易校园获取 8 位动态用水码，在浴室水控机输入即可"),
-        DirectoryEntry("吹风机", "宿舍楼为「U 净」（支持门店空闲查看与扫码查机）；浴室为「合肥海鸟」扫码计时"),
-        DirectoryEntry("宿舍洗衣机", "乐仔生活（快捷直达）"),
-        DirectoryEntry("图书馆预约", "通过河南牧业经济学院图书馆微信公众号进入选座"),
     )
 
     val BUILTIN_PORTALS: List<QuickShortcut> = listOf(

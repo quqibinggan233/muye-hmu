@@ -321,4 +321,278 @@ class XuexitongApiTest {
         server.enqueue(MockResponse().setBody("""{"result":0,"msg":"用户未登录"}"""))
         newKbApi().fetchScheduleFull()
     }
+
+    @Test
+    fun parseEnrolledCoursesAndCourseWorkListHtmlExtractsPendingWorks() {
+        val courseHtml = """
+            <ul>
+              <li courseId="24001" clazzId="98001" personId="55001">
+                <span class="course-name" title="生物化学（2026-2027-1）">生物化学（2026-2027-1）</span>
+              </li>
+            </ul>
+        """.trimIndent()
+        val courses = api.parseEnrolledCourses(courseHtml)
+        assertEquals(1, courses.size)
+        assertEquals("24001", courses[0].courseId)
+        assertEquals("98001", courses[0].clazzId)
+        assertEquals("55001", courses[0].cpi)
+        assertEquals("生物化学（2026-2027-1）", courses[0].name)
+
+        val workHtml = """
+            <ul>
+              <li data="/mooc2/work/dowork?courseId=24001&amp;classId=98001&amp;workId=777111&amp;enc=abc">
+                <p class="overHidden2 fl">实验报告一</p>
+                <p class="status fl">未交</p>
+                <div class="time noticetime">剩余 2 天</div>
+              </li>
+              <li data="/mooc2/work/dowork?courseId=24001&amp;classId=98001&amp;workId=777222&amp;enc=def">
+                <p class="overHidden2 fl">已完成作业</p>
+                <p class="status fl">已完成</p>
+              </li>
+            </ul>
+        """.trimIndent()
+        val parsed = api.parseCourseWorkListHtml("24001", "98001", "55001", "生物化学（2026-2027-1）", workHtml, 1000L)
+        assertEquals(1, parsed.size)
+        assertEquals("cw:24001_777111", parsed[0].id)
+        assertEquals("实验报告一", parsed[0].attachmentName)
+        assertEquals("https://mooc1.chaoxing.com/mooc2/work/dowork?courseId=24001&classId=98001&workId=777111&enc=abc", parsed[0].attachmentUrl)
+    }
+
+    @Test
+    fun parseEnrolledCoursesSupportsStucoursemiddleAndOrdersActiveFirst() {
+        val html = """
+            <ul>
+              <li>
+                <a href="https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=1001&amp;clazzid=2001&amp;cpi=3001">
+                  <span class="course-name" title="已结课程">已结课程</span>
+                </a>
+                <span class="state">已结课</span>
+              </li>
+              <li>
+                <a href="https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=1002&amp;clazzid=2002&amp;cpi=3002">
+                  <span class="course-name" title="生物化学">生物化学</span>
+                </a>
+              </li>
+            </ul>
+        """.trimIndent()
+        val courses = api.parseEnrolledCourses(html)
+        assertEquals(2, courses.size)
+        assertEquals("生物化学", courses[0].name)
+        assertEquals(false, courses[0].ended)
+        assertEquals("已结课程", courses[1].name)
+        assertEquals(true, courses[1].ended)
+    }
+
+    @Test
+    fun extractHiddenInputAndDetailDeadlineAndGlobalStuWork() {
+        val middleHtml = """
+            <input type="hidden" id="enc" value="enc_123" />
+            <input value="openc_456" type="hidden" id="openc" />
+            <input type="hidden" id="workEnc" value="work_789" />
+        """.trimIndent()
+        assertEquals("enc_123", api.extractHiddenInputValue(middleHtml, "enc"))
+        assertEquals("openc_456", api.extractHiddenInputValue(middleHtml, "openc"))
+        assertEquals("work_789", api.extractHiddenInputValue(middleHtml, "workEnc"))
+
+        val now = java.time.ZonedDateTime.parse("2026-11-26T10:00:00+08:00[Asia/Shanghai]").toInstant().toEpochMilli()
+        val detailHtml = "<p>作答时间：11-26 08:00 至 12-05 23:55</p>"
+        assertEquals("2026-12-05 23:55", api.parseHomeworkDetailDeadline(detailHtml, now))
+
+        val stuWorkHtml = """
+            <ul class="stu-work">
+              <li data="/mooc2/work/dowork?courseId=10&amp;classId=20&amp;workId=8881&amp;enc=x">
+                <p class="overHidden">第三章课后作业</p>
+                <span class="courseName">生物化学</span>
+                <span class="status">未交</span>
+                <span class="time">剩余 2天 3小时</span>
+              </li>
+              <li data="/mooc2/work/dowork?courseId=10&amp;classId=20&amp;workId=8882&amp;enc=y">
+                <p class="overHidden">第二章课后作业</p>
+                <span class="courseName">生物化学</span>
+                <span class="status">待批阅</span>
+              </li>
+            </ul>
+        """.trimIndent()
+        val sync = api.parseGlobalStuWorkHtml(stuWorkHtml, now)
+        assertTrue(sync.succeeded)
+        assertEquals(1, sync.pendingNotices.size)
+        assertEquals("cw:sw_8881", sync.pendingNotices[0].id)
+        assertEquals("2026-11-28 13:00", sync.pendingNotices[0].deadline)
+        assertTrue("w:8882" in sync.completedKeys)
+    }
+
+    @Test
+    fun fetchAllHomeworksUsesAuthoritativeStuWorkAndSupportsPerCourseFallback() {
+        val base = server.url("/").toString().trimEnd('/')
+        // 1. stu-work 成功时以权威未提交列表为准（自动剥离《》且不再抓历史课程）
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                <ul class="stu-work">
+                  <li data="/mooc2/work/dowork?courseId=501&amp;classId=601&amp;workId=9001&amp;enc=e1">
+                    <p class="overHidden">作业一</p>
+                    <span class="course">《大学英语》</span>
+                    <span class="status">未提交</span>
+                  </li>
+                  <li data="/mooc2/work/dowork?courseId=501&amp;classId=601&amp;workId=9002&amp;enc=e2">
+                    <p class="overHidden">作业二</p>
+                    <span class="course">《大学英语》</span>
+                    <span class="status">待批阅</span>
+                  </li>
+                </ul>
+                """.trimIndent()
+            )
+        )
+        val authSync = api.fetchAllHomeworks(moocBase = base, moocApiBase = base, mooc2Base = base)
+        assertTrue(authSync.succeeded)
+        assertTrue(authSync.authoritative)
+        assertEquals(1, authSync.pendingNotices.size)
+        assertEquals("cw:sw_9001", authSync.pendingNotices[0].id)
+        assertEquals("大学英语", authSync.pendingNotices[0].sender)
+        assertTrue("w:9002" in authSync.completedKeys)
+
+        // 2. stu-work 失败时回退逐门在修课程 + stucoursemiddle(workEnc) + 详情页截止时间
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                <a href="$base/visit/stucoursemiddle?courseid=501&amp;clazzid=601&amp;cpi=701">
+                  <span class="course-name" title="大学英语">大学英语</span>
+                </a>
+                """.trimIndent()
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                <input type="hidden" id="enc" value="se1" />
+                <input type="hidden" id="openc" value="op1" />
+                <input type="hidden" id="workEnc" value="we1" />
+                """.trimIndent()
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                <ul>
+                  <li data="$base/mooc2/work/dowork?courseId=501&amp;classId=601&amp;workId=9001&amp;enc=we1">
+                    <p class="overHidden2 fl">作业一</p>
+                    <p class="status fl">未交</p>
+                  </li>
+                </ul>
+                """.trimIndent()
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody("<p>作答时间：11-26 09:00 至 12-01 22:00</p>")
+        )
+
+        val fallbackSync = api.fetchAllHomeworks(moocBase = base, moocApiBase = base, mooc2Base = base)
+        assertTrue(fallbackSync.succeeded)
+        assertEquals(false, fallbackSync.authoritative)
+        assertEquals(1, fallbackSync.pendingNotices.size)
+        assertEquals("cw:501_9001", fallbackSync.pendingNotices[0].id)
+        assertEquals("2026-12-01 22:00", fallbackSync.pendingNotices[0].deadline)
+    }
+
+    @Test
+    fun mergeNoticesPrunesOldNoticesWhenMaxAgeSet() {
+        val now = 30L * 86_400_000L
+        val oldReal = XuexitongNotice(
+            id = "old_1",
+            title = "一个月前通知",
+            content = "",
+            sender = "课程",
+            timeText = "",
+            timeMillis = 1L * 86_400_000L,
+            serverUnread = false,
+            category = NoticeCategory.ANNOUNCEMENT,
+        )
+        val freshReal = oldReal.copy(id = "fresh_1", title = "三天前通知", timeMillis = 27L * 86_400_000L)
+        val merged = mergeNotices(
+            fetched = listOf(freshReal),
+            old = listOf(oldReal),
+            locallyRead = emptySet(),
+            firstBaseline = false,
+            maxAgeMillis = 14L * 86_400_000L,
+            nowMillis = now,
+        )
+        assertEquals(listOf("fresh_1"), merged.notices.map { it.id })
+    }
+
+    @Test
+    fun mergeNoticesReplacesStaleCourseWorksWhenRequested() {
+        val oldCw = XuexitongNotice(
+            id = "cw:501_9002",
+            title = "旧作业",
+            content = "",
+            sender = "课程",
+            timeText = "",
+            timeMillis = 1000L,
+            serverUnread = false,
+            category = NoticeCategory.HOMEWORK,
+        )
+        val oldReal = XuexitongNotice(
+            id = "real_1",
+            title = "真实通知",
+            content = "",
+            sender = "课程",
+            timeText = "",
+            timeMillis = 900L,
+            serverUnread = true,
+            category = NoticeCategory.ANNOUNCEMENT,
+        )
+        val merged = mergeNotices(
+            fetched = emptyList(),
+            old = listOf(oldCw, oldReal),
+            locallyRead = emptySet(),
+            firstBaseline = false,
+            replaceCourseWorks = true,
+        )
+        assertEquals(listOf("real_1"), merged.notices.map { it.id })
+    }
+
+    @Test
+    fun parseEvaluationSubmittedDistinguishesPendingSubmittedAndErrorPages() {
+        val pendingHtml = """
+            <div>评价表详情 总分 100</div>
+            <div class="pad10 contsubmit">
+              <a class="save">提交</a>
+            </div>
+        """.trimIndent()
+        assertEquals(false, api.parseEvaluationSubmitted(pendingHtml))
+
+        val submittedHtml = """
+            <div>评价表详情</div>
+            <div>评价表标题：课堂教学学生评价表</div>
+            <span class="all_score">总分</span><span class="q_score_num">100</span>
+        """.trimIndent()
+        assertEquals(true, api.parseEvaluationSubmitted(submittedHtml))
+
+        val hiddenSubmitHtml = """
+            <div>评价表详情 总分</div>
+            <div class="pad10 contsubmit" style="display: none;"><a class="save">提交</a></div>
+        """.trimIndent()
+        assertEquals(true, api.parseEvaluationSubmitted(hiddenSubmitHtml))
+
+        assertEquals(true, api.parseEvaluationSubmitted("<div>您已完成评价，不可重复提交</div>"))
+        assertEquals(null, api.parseEvaluationSubmitted("<html><head><title>502 Bad Gateway</title></head></html>"))
+        assertEquals(null, api.parseEvaluationSubmitted("<html><title>用户登录</title></html>"))
+    }
+
+    @Test
+    fun extractJsRedirectUrlHandlesChaoxingBackUrlAndRejectsExternalHosts() {
+        val redirectHtml = """
+            <html><head><title>跳转中</title></head><body><script>
+            var backUrl = 'https://newes.chaoxing.com/pj/newesMobile/goQuestionnaireInfo?fid=100&alreadyId=200&questionnaireId=300&source=2'
+            </script></body></html>
+        """.trimIndent()
+        assertEquals(
+            "https://newes.chaoxing.com/pj/newesMobile/goQuestionnaireInfo?fid=100&alreadyId=200&questionnaireId=300&source=2&isMobile=1",
+            api.extractJsRedirectUrl(redirectHtml, "https://newes.chaoxing.com/newesMobile/goQuestionnaireInfo")
+        )
+
+        val evilRedirect = """<script>var backUrl = 'https://evil.example.com/phish'</script>"""
+        assertEquals(null, api.extractJsRedirectUrl(evilRedirect, "https://newes.chaoxing.com/newesMobile/goQuestionnaireInfo"))
+    }
 }

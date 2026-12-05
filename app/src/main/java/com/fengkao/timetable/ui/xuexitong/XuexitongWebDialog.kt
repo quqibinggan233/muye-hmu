@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandInk
 import okhttp3.Cookie
 
 /**
@@ -117,7 +117,7 @@ fun XuexitongWebDialog(
                 )
                 Spacer(Modifier.width(4.dp))
                 TextButton(onClick = { onOpenInApp(pageTitle, currentUrl) }) {
-                    Text("学习通 App", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BrandGreen)
+                    Text("学习通 App", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BrandInk)
                 }
                 TextButton(onClick = { XuexitongLauncher.openInBrowser(context, currentUrl) }) {
                     Text("浏览器", fontSize = 12.sp, color = NoticeBlue)
@@ -128,7 +128,7 @@ fun XuexitongWebDialog(
                 LinearProgressIndicator(
                     progress = { progress / 100f },
                     modifier = Modifier.fillMaxWidth().height(2.dp),
-                    color = BrandGreen,
+                    color = BrandInk,
                     trackColor = Color.Transparent,
                 )
             } else {
@@ -150,12 +150,12 @@ fun XuexitongWebDialog(
                                 useWideViewPort = true
                                 loadWithOverviewMode = true
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                userAgentString = MOBILE_UA
+                                userAgentString = XUEXITONG_MOBILE_UA
                             }
                             val cm = CookieManager.getInstance()
                             cm.setAcceptCookie(true)
                             cm.setAcceptThirdPartyCookies(this, true)
-                            syncCookies(cm, initialUrl, cookies)
+                            syncXuexitongCookies(cm, initialUrl, cookies)
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     progress = newProgress
@@ -216,7 +216,7 @@ fun XuexitongWebDialog(
     }
 }
 
-private fun syncCookies(cm: CookieManager, targetUrl: String, cookies: List<Cookie>) {
+internal fun syncXuexitongCookies(cm: CookieManager, targetUrl: String, cookies: List<Cookie>) {
     val parsedTarget = runCatching { Uri.parse(targetUrl) }.getOrNull()
     val targetHost = parsedTarget?.host.orEmpty()
     for (cookie in cookies) {
@@ -240,6 +240,6 @@ private fun syncCookies(cm: CookieManager, targetUrl: String, cookies: List<Cook
     cm.flush()
 }
 
-private const val MOBILE_UA =
+internal const val XUEXITONG_MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/131.0.0.0 Mobile Safari/537.36"

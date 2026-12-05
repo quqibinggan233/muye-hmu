@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CardWhite
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
@@ -122,15 +122,15 @@ fun ChaoxingWebLoginDialog(
                     Text(currentUrl, fontSize = 11.sp, color = InkGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(onClick = { tryCapture(currentUrl, manual = true) }) {
-                    Icon(Icons.Outlined.Check, null, tint = BrandGreen, modifier = Modifier.padding(end = 4.dp))
-                    Text("已登录导入", color = BrandGreen, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Outlined.Check, null, tint = BrandInk, modifier = Modifier.padding(end = 4.dp))
+                    Text("已登录导入", color = BrandInk, fontWeight = FontWeight.SemiBold)
                 }
             }
             if (progress in 1..99) {
                 LinearProgressIndicator(
                     progress = { progress / 100f },
                     modifier = Modifier.fillMaxWidth().height(2.dp),
-                    color = BrandGreen,
+                    color = BrandInk,
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {

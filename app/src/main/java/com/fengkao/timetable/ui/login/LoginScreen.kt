@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fengkao.timetable.ui.MainViewModel
 import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.BrandGreenSoft
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CardWhite
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
@@ -86,7 +87,7 @@ fun LoginScreen(viewModel: MainViewModel) {
                 Icon(
                     Icons.Outlined.CalendarMonth,
                     contentDescription = null,
-                    tint = BrandGreen,
+                    tint = BrandInk,
                     modifier = Modifier.size(30.dp),
                 )
             }
@@ -111,7 +112,7 @@ fun LoginScreen(viewModel: MainViewModel) {
                 enabled = !state.loginBusy,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
-                Text("暂不登录教务，先进入牧野生活 →", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = BrandGreen)
+                Text("暂不登录教务，先进入牧野生活 →", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = BrandInk)
             }
 
             Spacer(Modifier.height(8.dp))
@@ -186,7 +187,7 @@ internal fun TeachingLoginForm(viewModel: MainViewModel, submitLabel: String? = 
                     "超星教务（学号）",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (useJwApi) Color.White else BrandGreen,
+                    color = if (useJwApi) Color.White else BrandInk,
                 )
             }
             Box(
@@ -207,7 +208,7 @@ internal fun TeachingLoginForm(viewModel: MainViewModel, submitLabel: String? = 
                     "学习通（手机号）",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (!useJwApi) Color.White else BrandGreen,
+                    color = if (!useJwApi) Color.White else BrandInk,
                 )
             }
         }

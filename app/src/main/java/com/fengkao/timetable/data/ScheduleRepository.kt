@@ -9,6 +9,7 @@ import com.fengkao.timetable.data.model.CourseChange
 import com.fengkao.timetable.data.model.CachedSchedule
 import com.fengkao.timetable.data.model.CourseBlock
 import com.fengkao.timetable.data.model.StudentInfo
+import com.fengkao.timetable.data.model.normalizePeriodTimes
 import com.hmu.muye.data.jw.ChaoxingJwClient
 import com.hmu.muye.data.jw.ChaoxingJwStore
 import com.hmu.muye.data.jw.JwFetchResult
@@ -62,8 +63,8 @@ class ScheduleRepository(
                 if (payload.termStartDate != null && !s.hasTermStartFor(payload.term)) {
                     settings.setTermStartEpochDay(payload.termStartDate.toEpochDay(), payload.term)
                 }
-                if (s.periodTimesJson.isBlank() && payload.periodTimes.isNotEmpty()) {
-                    settings.setPeriodTimes(payload.periodTimes)
+                if (!s.periodTimesManual && payload.periodTimes.isNotEmpty()) {
+                    settings.setPeriodTimes(normalizePeriodTimes(payload.periodTimes), manual = false)
                 }
                 val jwInfo = fetchJwStudentIfAvailable(s.baseUrl)
                 val cachedStudent = cache.load()?.student

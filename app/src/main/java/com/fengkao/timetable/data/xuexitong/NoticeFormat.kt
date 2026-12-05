@@ -273,3 +273,32 @@ object NoticeFormat {
         DateTimeFormatter.ofPattern(pattern, Locale.CHINA)
             .format(Instant.ofEpochMilli(millis).atZone(ZONE))
 }
+
+/** 课程名称模糊匹配：去掉括号班级后缀、书名号及空白后双向包含匹配。 */
+object CourseMatch {
+    private val parenSuffixAndRest = Regex("""[（(][^）)]*[）)].*$""")
+    private val brackets = Regex("""[《》【】\[\]\s]""")
+
+    fun normalize(raw: String): String =
+        raw.replace(parenSuffixAndRest, "")
+            .replace(brackets, "")
+            .trim()
+            .lowercase()
+
+    fun matches(courseName: String, candidate: String): Boolean {
+        val a = normalize(courseName)
+        val b = normalize(candidate)
+        if (a.length < 2 || b.length < 2) return false
+        return a.contains(b) || b.contains(a)
+    }
+
+    fun matchesTask(courseName: String, task: TaskItem): Boolean =
+        matches(courseName, task.courseName) ||
+            matches(courseName, task.latest.title) ||
+            matches(courseName, task.latest.content)
+
+    fun matchesNotice(courseName: String, notice: XuexitongNotice): Boolean =
+        matches(courseName, notice.title) ||
+            matches(courseName, notice.content) ||
+            matches(courseName, notice.attachmentName)
+}

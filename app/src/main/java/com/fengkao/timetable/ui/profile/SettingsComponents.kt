@@ -27,7 +27,7 @@ internal val DangerFg: Color get() = if (IsDark) Color(0xFFFF9B95) else Color(0x
 
 @Composable
 internal fun SettingsTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = BrandGreen, onPrimary = Color.White,
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = BrandInk, onPrimary = Color.White,
         surface = CardWhite, onSurface = InkDark, onSurfaceVariant = InkMid, background = SageBg, onBackground = InkDark), content = content)
 }
 
@@ -58,7 +58,7 @@ internal fun SettingsSection(title: String? = null, danger: Boolean = false, con
 @Composable
 internal fun SettingsItem(title: String, icon: ImageVector, subtitle: String? = null, value: String? = null,
     enabled: Boolean = true, danger: Boolean = false, divider: Boolean = false,
-    valueColor: Color = InkGray, iconTint: Color = BrandGreen, onClick: () -> Unit) {
+    valueColor: Color = InkGray, iconTint: Color = BrandInk, onClick: () -> Unit) {
     SettingsRow(title, icon, subtitle, enabled, danger, onClick, iconTint = iconTint) {
         if (value != null) Text(value, color = valueColor, fontSize = 12.sp)
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = if (danger) DangerFg else InkGray, modifier = Modifier.size(20.dp))
@@ -78,8 +78,8 @@ internal fun SettingsSwitchItem(title: String, icon: ImageVector, subtitle: Stri
 @Composable
 internal fun AccountItem(title: String, icon: ImageVector, account: String, loggedIn: Boolean, busy: Boolean, onClick: () -> Unit, divider: Boolean = false) {
     SettingsRow(title, icon, account.ifBlank { "未登录" }, true, false, onClick) {
-        val tint = if (loggedIn) BrandGreen else InkGray
-        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandGreen)
+        val tint = if (loggedIn) BrandInk else InkGray
+        if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandInk)
         else Text(if (loggedIn) "已登录" else "未登录", color = tint, fontSize = 11.sp,
             modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(tint.copy(alpha = 0.10f)).padding(horizontal = 9.dp, vertical = 5.dp))
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = InkGray, modifier = Modifier.size(20.dp))
@@ -89,7 +89,7 @@ internal fun AccountItem(title: String, icon: ImageVector, account: String, logg
 
 @Composable
 private fun SettingsRow(title: String, icon: ImageVector, subtitle: String?, enabled: Boolean, danger: Boolean,
-    onClick: () -> Unit, subtitleColor: Color = InkGray, iconTint: Color = BrandGreen, trailing: @Composable RowScope.() -> Unit) {
+    onClick: () -> Unit, subtitleColor: Color = InkGray, iconTint: Color = BrandInk, trailing: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = if (subtitle == null) 56.dp else 72.dp)
         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {

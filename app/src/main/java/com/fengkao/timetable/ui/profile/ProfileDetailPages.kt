@@ -43,7 +43,7 @@ import java.util.Locale
 @Composable
 internal fun LoadingHint(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandGreen)
+        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandInk)
         Text(text, color = InkGray, fontSize = 12.sp)
     }
 }
@@ -60,7 +60,7 @@ internal fun SyncSummary(state: MainUiState, onSync: () -> Unit) {
     }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BrandGreenSoft).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Icons.Outlined.Sync, null, tint = BrandGreen, modifier = Modifier.size(24.dp))
+        Icon(Icons.Outlined.Sync, null, tint = BrandInk, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
             Text("当前状态：$status", color = InkDark, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             val at = state.settings.lastSyncAt
@@ -68,7 +68,7 @@ internal fun SyncSummary(state: MainUiState, onSync: () -> Unit) {
             Text("上次同步：$time", color = InkGray, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
         }
         TextButton(onClick = onSync, enabled = !busy) {
-            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandGreen)
+            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandInk)
             else Text("立即同步", fontSize = 12.sp)
         }
     }
@@ -197,7 +197,7 @@ internal fun YixiaoyuanAccountPage(
                         "密码直连登录",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (pwdActive) Color.White else BrandGreen,
+                        color = if (pwdActive) Color.White else BrandInk,
                     )
                 }
                 Box(
@@ -213,7 +213,7 @@ internal fun YixiaoyuanAccountPage(
                         "短信验证码",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (useSmsLogin) Color.White else BrandGreen,
+                        color = if (useSmsLogin) Color.White else BrandInk,
                     )
                 }
             }
@@ -286,7 +286,7 @@ internal fun YixiaoyuanAccountPage(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("打开易校园 App 获取验证码", color = BrandGreen)
+                    Text("打开易校园 App 获取验证码", color = BrandInk)
                 }
             }
         }
@@ -317,7 +317,7 @@ internal fun YixiaoyuanAccountPage(
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
-                    color = BrandGreen,
+                    color = BrandInk,
                 )
             }
             waterCode?.summaryText()?.takeIf { it.isNotBlank() }?.let { summary ->
@@ -410,7 +410,7 @@ internal fun YixiaoyuanAccountPage(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("保存提醒阈值", color = BrandGreen, fontWeight = FontWeight.Medium)
+                Text("保存提醒阈值", color = BrandInk, fontWeight = FontWeight.Medium)
             }
         }
     }

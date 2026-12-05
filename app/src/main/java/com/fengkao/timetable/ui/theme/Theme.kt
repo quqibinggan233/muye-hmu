@@ -23,35 +23,41 @@ import androidx.core.view.WindowCompat
 import android.app.Activity
 
 private val LightScheme = lightColorScheme(
-    primary = BrandGreen,
+    primary = Color(0xFF174B8E),
     onPrimary = Color.White,
-    primaryContainer = BrandGreenSoft,
-    onPrimaryContainer = BrandGreen,
+    primaryContainer = Color(0xFFE8EDF4),
+    onPrimaryContainer = Color(0xFF174B8E),
     secondary = Color(0xFF5A6172),
-    background = SageBg,
-    onBackground = InkDark,
-    surface = CardWhite,
-    onSurface = InkDark,
+    secondaryContainer = Color(0xFFE6ECFA),
+    onSecondaryContainer = Color(0xFF1D1D1F),
+    background = Color(0xFFF5F5F7),
+    onBackground = Color(0xFF1D1D1F),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF1D1D1F),
     surfaceVariant = Color(0xFFE6ECFA),
-    onSurfaceVariant = InkMid,
+    onSurfaceVariant = Color(0xB83C3C43),
+    outline = Color(0xFFCBD5E1),
     outlineVariant = Color(0xFFD8E0F2),
     error = Color(0xFFD64541),
 )
 
 private val DarkScheme = darkColorScheme(
-    primary = BrandGreen,
-    onPrimary = Color.White,
-    primaryContainer = BrandGreenSoft,
-    onPrimaryContainer = Color(0xFFA8CFFF),
-    secondary = Color(0xFF9AA1B0),
-    background = SageBg,
-    onBackground = InkDark,
-    surface = CardWhite,
-    onSurface = InkDark,
-    surfaceVariant = Color(0xFF23262E),
-    onSurfaceVariant = InkMid,
-    outlineVariant = Color(0xFF2A2D36),
-    error = Color(0xFFFF6B61),
+    primary = Color(0xFF7CB8FF),
+    onPrimary = Color(0xFF0A192F),
+    primaryContainer = Color(0xFF1B3558),
+    onPrimaryContainer = Color(0xFFD6E8FF),
+    secondary = Color(0xFFB4BCD0),
+    secondaryContainer = Color(0xFF283044),
+    onSecondaryContainer = Color(0xFFE2E8F8),
+    background = Color(0xFF060608),
+    onBackground = Color(0xF5FFFFFF),
+    surface = Color(0xFF1C1C20),
+    onSurface = Color(0xF5FFFFFF),
+    surfaceVariant = Color(0xFF252832),
+    onSurfaceVariant = Color(0xC8EBEBF5),
+    outline = Color(0xFF525866),
+    outlineVariant = Color(0xFF323642),
+    error = Color(0xFFFF7B72),
 )
 
 private val AppTypography = Typography(
@@ -96,6 +102,7 @@ fun TimetableTheme(content: @Composable () -> Unit) {
         ThemeMode.Dark -> true
         ThemeMode.System -> systemDark
     }
+    if (IsDark != dark) updateThemeDark(dark)
     val view = LocalView.current
     val context = LocalContext.current
     LaunchedEffect(dark) {

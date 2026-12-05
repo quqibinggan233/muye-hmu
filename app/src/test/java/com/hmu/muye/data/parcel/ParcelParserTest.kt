@@ -54,5 +54,26 @@ class ParcelParserTest {
         assertNull(ParcelParser.parse("【支付宝】验证码：583920，用于账号登录，切勿泄露给他人。"))
         assertNull(ParcelParser.parse("【校园服务】您的短信动态密码为 901234，请勿转发。"))
         assertNull(ParcelParser.parse("【校园驿站】您有新包裹到达，如有疑问请联系13800138000"))
+        assertNull(ParcelParser.parse("【快递通知】您的包裹运单号78392014，正在派送中"))
+    }
+
+    @Test
+    fun `parses multiple pickup codes in single sms and multiline paste`() {
+        val multiInOne = ParcelParser.parseAll("【龙子湖菜鸟驿站】您有2个圆通包裹已到，凭取件码 3-2-4082、3-2-4083 到站取件")
+        assertEquals(listOf("3-2-4082", "3-2-4083"), multiInOne.map { it.code })
+        assertEquals("龙子湖菜鸟驿站", multiInOne.first().station)
+        assertEquals("圆通速递", multiInOne.first().carrier)
+
+        val multiLine = ParcelParser.parseAll(
+            """
+            [兔喜生活] 韵达包裹已到，凭提货码 2#03-15 取件
+            【多多买菜】您购买的商品已到自提点，提货码：748201
+            """.trimIndent()
+        )
+        assertEquals(2, multiLine.size)
+        assertEquals("2#03-15", multiLine[0].code)
+        assertEquals("兔喜生活", multiLine[0].station)
+        assertEquals("748201", multiLine[1].code)
+        assertEquals("多多买菜自提点", multiLine[1].station)
     }
 }

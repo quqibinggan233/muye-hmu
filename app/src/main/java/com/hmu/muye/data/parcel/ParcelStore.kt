@@ -32,15 +32,25 @@ class ParcelStore(context: Context) {
      * 尝试解析文本并新增取件码（按「取件码 + 驿站」去重，避免通知重复抓取）。
      */
     @Synchronized
-    fun ingestText(rawText: String, source: String): ParcelItem? {
-        val parsed = ParcelParser.parse(rawText, _rules.value) ?: return null
-        return addManual(
-            code = parsed.code,
-            station = parsed.station,
-            carrier = parsed.carrier,
-            rawText = rawText.trim(),
-            source = source,
-        )
+    fun ingestText(rawText: String, source: String): ParcelItem? =
+        ingestAll(rawText, source).firstOrNull()
+
+    /**
+     * 支持单条短信或粘贴文本中同时包含多个取件码（如 `3-2-4082、3-2-4083` 或多行合并粘贴）。
+     */
+    @Synchronized
+    fun ingestAll(rawText: String, source: String): List<ParcelItem> {
+        val parsedList = ParcelParser.parseAll(rawText, _rules.value)
+        if (parsedList.isEmpty()) return emptyList()
+        return parsedList.mapNotNull { parsed ->
+            addManual(
+                code = parsed.code,
+                station = parsed.station,
+                carrier = parsed.carrier,
+                rawText = rawText.trim(),
+                source = source,
+            )
+        }
     }
 
     @Synchronized
@@ -78,6 +88,22 @@ class ParcelStore(context: Context) {
     fun markPickedUp(id: String, pickedUp: Boolean = true) {
         val next = _items.value.map { if (it.id == id) it.copy(pickedUp = pickedUp) else it }
         saveItems(next)
+    }
+
+    @Synchronized
+    fun markAllPickedUp(ids: Collection<String>? = null): Int {
+        val idSet = ids?.toSet()
+        var count = 0
+        val next = _items.value.map { item ->
+            if (!item.pickedUp && (idSet == null || item.id in idSet)) {
+                count++
+                item.copy(pickedUp = true)
+            } else {
+                item
+            }
+        }
+        if (count > 0) saveItems(next)
+        return count
     }
 
     @Synchronized

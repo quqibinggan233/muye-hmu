@@ -73,6 +73,7 @@ import com.fengkao.timetable.ui.theme.GlassControlColor
 import com.fengkao.timetable.ui.theme.GlassEdge
 import com.fengkao.timetable.ui.theme.InkDark
 import com.fengkao.timetable.ui.theme.InkGray
+import com.fengkao.timetable.ui.theme.IsDark
 import com.fengkao.timetable.ui.theme.InkMid
 import com.fengkao.timetable.ui.theme.SheetColor
 import com.fengkao.timetable.ui.theme.paletteFor
@@ -214,7 +215,7 @@ private fun NoteRow(note: CourseNote, onOpen: () -> Unit, onToggleDone: () -> Un
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.85f))
+            .background(if (IsDark) Color(0xFF25252B) else Color.White.copy(alpha = 0.85f))
             .liquidPress(pressedScale = 0.985f, onClick = onOpen)
             .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -236,7 +237,7 @@ private fun NoteRow(note: CourseNote, onOpen: () -> Unit, onToggleDone: () -> Un
                 contentAlignment = Alignment.Center,
             ) {
                 if (note.done) {
-                    Icon(Icons.Filled.Check, null, Modifier.size(12.dp), tint = Color.White)
+                    Icon(Icons.Filled.Check, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFF111114) else Color.White)
                 }
             }
         }
@@ -280,9 +281,9 @@ private fun NoteRow(note: CourseNote, onOpen: () -> Unit, onToggleDone: () -> Un
 @Composable
 internal fun NoteKindChip(kind: NoteKind) {
     val (fg, bg) = when (kind) {
-        NoteKind.HOMEWORK -> Color(0xFFB7791F) to Color(0xFFFEF3C7)
-        NoteKind.NOTE -> Color(0xFF2B6CB0) to Color(0xFFEBF8FF)
-        NoteKind.POINT -> Color(0xFF805AD5) to Color(0xFFF3E8FF)
+        NoteKind.HOMEWORK -> if (IsDark) Color(0xFFFCD34D) to Color(0x28F59E0B) else Color(0xFFB7791F) to Color(0xFFFEF3C7)
+        NoteKind.NOTE -> if (IsDark) Color(0xFF8EC3F0) to Color(0xFF17324D) else Color(0xFF2B6CB0) to Color(0xFFEBF8FF)
+        NoteKind.POINT -> if (IsDark) Color(0xFFC4B5FD) to Color(0xFF2B2142) else Color(0xFF805AD5) to Color(0xFFF3E8FF)
     }
     Text(
         kind.label,
@@ -503,7 +504,7 @@ fun NoteEditorSheet(
                     color = InkDark,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(if (IsDark) Color(0xFF2C2C34) else Color.White.copy(alpha = 0.9f))
                         .clickable {
                             remindEnabled = !remindEnabled
                             if (remindEnabled && remindText.isBlank()) {
@@ -530,7 +531,7 @@ fun NoteEditorSheet(
                             color = InkMid,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.9f))
+                                .background(if (IsDark) Color(0xFF2C2C34) else Color.White.copy(alpha = 0.9f))
                                 .clickable {
                                     remindAt = quickRemind(offset)
                                     remindText = label
@@ -547,7 +548,7 @@ fun NoteEditorSheet(
                         color = InkDark,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.9f))
+                            .background(if (IsDark) Color(0xFF2C2C34) else Color.White.copy(alpha = 0.9f))
                             .clickable { showPicker = true }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     )

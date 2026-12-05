@@ -630,7 +630,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPeriodTimes(list: List<PeriodTime>) {
         viewModelScope.launch {
-            container.settings.setPeriodTimes(list)
+            container.settings.setPeriodTimes(list, manual = true)
+            reloadSettings()
+        }
+    }
+
+    fun resetPeriodTimesToDefault() {
+        viewModelScope.launch {
+            container.settings.resetPeriodTimesAuto()
             reloadSettings()
         }
     }

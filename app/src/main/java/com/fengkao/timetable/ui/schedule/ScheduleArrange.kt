@@ -46,6 +46,7 @@ import com.fengkao.timetable.data.model.CourseBlock
 import com.fengkao.timetable.data.model.CustomCourse
 import com.fengkao.timetable.data.model.PeriodTime
 import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.GlassControlColor
 import com.fengkao.timetable.ui.theme.GlassEdge
 import com.fengkao.timetable.ui.theme.IsDark
@@ -416,7 +417,7 @@ fun ArrangePanel(
                     fontSize = 11.5.sp,
                     lineHeight = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = BrandGreen,
+                    color = BrandInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -430,14 +431,14 @@ fun ArrangePanel(
                     .clickable { state.addSlot() }
                     .padding(horizontal = 9.dp, vertical = 6.dp)
             ) {
-                Icon(Icons.Filled.Add, null, tint = BrandGreen, modifier = Modifier.size(13.dp))
+                Icon(Icons.Filled.Add, null, tint = BrandInk, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(3.dp))
                 Text(
                     "加时段",
                     fontSize = 11.5.sp,
                     lineHeight = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = BrandGreen,
+                    color = BrandInk,
                 )
             }
         }
@@ -484,21 +485,26 @@ fun ArrangePanel(
         }
 
         if (conflicts.isNotEmpty()) {
+            val conflictRed = if (com.fengkao.timetable.ui.theme.IsDark) Color(0xFFFF8A8A) else Color(0xFFC53030)
             Spacer(Modifier.height(6.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFFFF5F5))
-                    .border(1.dp, Color(0xFFFED7D7), RoundedCornerShape(10.dp))
+                    .background(if (com.fengkao.timetable.ui.theme.IsDark) Color(0xFF3A1D1F) else Color(0xFFFFF5F5))
+                    .border(
+                        1.dp,
+                        if (com.fengkao.timetable.ui.theme.IsDark) Color(0xFF7F2A2E) else Color(0xFFFED7D7),
+                        RoundedCornerShape(10.dp),
+                    )
                     .padding(horizontal = 9.dp, vertical = 6.dp)
             ) {
                 Text(
                     "⚠ 与《${conflicts.first()}》时间重叠",
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
-                    color = Color(0xFFC53030),
+                    color = conflictRed,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -508,7 +514,7 @@ fun ArrangePanel(
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFC53030),
+                    color = conflictRed,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { state.findFreeForActive() }

@@ -35,7 +35,11 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
             DatePicker(picker, title = { Text("第一周第一天", modifier = Modifier.padding(16.dp), color = InkDark) })
         }
     }
-    if (editor == "periods") PeriodEditorDialog(settings.periodTimes(), dismiss) { model.setPeriodTimes(it); dismiss() }
+    if (editor == "periods") PeriodEditorDialog(
+        initial = settings.periodTimes(),
+        onDismiss = dismiss,
+        onResetDefault = { model.resetPeriodTimesToDefault(); dismiss() },
+    ) { model.setPeriodTimes(it); dismiss() }
     if (editor == "weeks") {
         var value by rememberSaveable(settings.termWeeks) { mutableStateOf(settings.termWeeks.toString()) }
         var error by remember { mutableStateOf(false) }
@@ -69,7 +73,7 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
                             },
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                         ) {
-                            Text("按课表自动识别（$inferred 周）", color = BrandGreen, fontSize = 13.sp)
+                            Text("按课表自动识别（$inferred 周）", color = BrandInk, fontSize = 13.sp)
                         }
                     }
                 }
@@ -171,6 +175,7 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
 internal fun PeriodEditorDialog(
     initial: List<PeriodTime>,
     onDismiss: () -> Unit,
+    onResetDefault: (() -> Unit)? = null,
     onSave: (List<PeriodTime>) -> Unit,
 ) {
     val periods = remember { initial.sortedBy { it.period } }
@@ -183,6 +188,12 @@ internal fun PeriodEditorDialog(
         title = { Text("作息时间", fontWeight = FontWeight.SemiBold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "默认对齐学习通作息，共 12 节；缺失晚课节次自动补齐",
+                    fontSize = 11.5.sp,
+                    color = InkGray,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
                 periods.forEachIndexed { i, p ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -222,18 +233,33 @@ internal fun PeriodEditorDialog(
                         error = "时间格式应为 HH:mm，如 08:00"
                         return@TextButton
                     }
+                    val sh = sm.groupValues[1].toInt()
+                    val smMin = sm.groupValues[2].toInt()
+                    val eh = em.groupValues[1].toInt()
+                    val emMin = em.groupValues[2].toInt()
+                    if (sh * 60 + smMin >= eh * 60 + emMin) {
+                        error = "第${p.period}节开始时间须早于结束时间"
+                        return@TextButton
+                    }
                     parsed += PeriodTime(
                         period = p.period,
-                        startHour = sm.groupValues[1].toInt(),
-                        startMinute = sm.groupValues[2].toInt(),
-                        endHour = em.groupValues[1].toInt(),
-                        endMinute = em.groupValues[2].toInt(),
+                        startHour = sh,
+                        startMinute = smMin,
+                        endHour = eh,
+                        endMinute = emMin,
                     )
                 }
                 onSave(parsed)
-            }) { Text("保存", color = BrandGreen) }
+            }) { Text("保存", color = BrandInk) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = {
+            Row {
+                if (onResetDefault != null) {
+                    TextButton(onClick = onResetDefault) { Text("恢复默认", color = InkGray) }
+                }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
         containerColor = CardWhite,
         shape = RoundedCornerShape(20.dp),
     )

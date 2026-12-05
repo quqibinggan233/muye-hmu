@@ -42,14 +42,6 @@ data class YixiaoyuanState(
     }
 }
 
-/** 合肥海鸟浴室吹风机扫码收藏书签 */
-@Serializable
-data class HairdryerBookmark(
-    val id: String,
-    val label: String,
-    val qrPayload: String,
-)
-
 /** 用户自定义校园快捷方式（支持跳转 URL / App 深链） */
 @Serializable
 data class QuickShortcut(

@@ -40,6 +40,7 @@ data class XuexitongUiState(
     val unreadCount: Int = 0,
     val lastFetchAt: Long = 0L,
     val notifyEnabled: Boolean = true,
+    val evalComment: String = "好",
     val loginAccount: String = "",
     val loginPassword: String = "",
 ) {
@@ -88,6 +89,7 @@ class XuexitongViewModel(application: Application) : AndroidViewModel(applicatio
             unreadCount = repository.unreadCount(),
             lastFetchAt = repository.lastFetchAt(),
             notifyEnabled = repository.notifyEnabled(),
+            evalComment = repository.evalComment(),
             loginAccount = repository.phone(),
             message = message,
             error = error,
@@ -172,7 +174,7 @@ class XuexitongViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(busy = !silent, message = if (silent) it.message else null, error = false) }
         viewModelScope.launch {
             try {
-                when (val result = repository.refresh()) {
+                when (val result = repository.refresh(deep = !silent)) {
                     is XuexitongRefresh.Success -> {
                         if (!result.firstBaseline && result.newUnread.isNotEmpty()) {
                             XuexitongNotifier.notifyNew(getApplication(), result.newUnread)
@@ -224,6 +226,11 @@ class XuexitongViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setTaskDone(key: String, done: Boolean) {
         repository.setTaskDone(key, done)
+        syncState()
+    }
+
+    fun setEvalComment(comment: String) {
+        repository.setEvalComment(comment)
         syncState()
     }
 

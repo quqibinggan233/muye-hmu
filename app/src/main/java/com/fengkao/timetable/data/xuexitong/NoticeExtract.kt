@@ -119,18 +119,40 @@ object NoticeExtract {
 
     private fun taskRef(notice: XuexitongNotice): String {
         val url = notice.attachmentUrl
-        val idx = url.indexOf("taskrefId=")
-        if (idx < 0) return ""
-        val rest = url.substring(idx + "taskrefId=".length)
-        return rest.substringBefore('&').substringBefore('#').trim()
+        for (param in listOf("taskrefId=", "workId=", "courseWorkId=", "workAnswerId=")) {
+            val idx = url.indexOf(param, ignoreCase = true)
+            if (idx >= 0) {
+                val rest = url.substring(idx + param.length)
+                val v = rest.substringBefore('&').substringBefore('#').trim()
+                if (v.isNotBlank()) return v
+            }
+        }
+        return ""
     }
 
-    private fun kindOf(notice: XuexitongNotice): TaskKind? = when {
-        NoticeFormat.isEvaluation(notice.title, notice.content, notice.attachmentName) &&
-            (notice.attachmentKind.isNotBlank() || notice.attachmentUrl.isNotBlank()) -> TaskKind.EVALUATION
-        notice.attachmentKind == "work" -> TaskKind.HOMEWORK
-        notice.attachmentKind == "exam" -> TaskKind.EXAM
-        else -> null
+    fun taskRefOf(notice: XuexitongNotice): String = taskRef(notice)
+
+    fun taskSemanticKey(courseName: String, title: String): String =
+        if (courseName.isNotBlank() && title.isNotBlank()) {
+            "${CourseMatch.normalize(courseName)}|${CourseMatch.normalize(title)}"
+        } else {
+            ""
+        }
+
+    private fun kindOf(notice: XuexitongNotice): TaskKind? {
+        val url = notice.attachmentUrl
+        return when {
+            NoticeFormat.isEvaluation(notice.title, notice.content, notice.attachmentName) &&
+                (notice.attachmentKind.isNotBlank() || url.isNotBlank()) -> TaskKind.EVALUATION
+            notice.attachmentKind == "work" ||
+                url.contains("workOrExam=0", ignoreCase = true) ||
+                url.contains("doHomeWork", ignoreCase = true) ||
+                url.contains("/work/", ignoreCase = true) -> TaskKind.HOMEWORK
+            notice.attachmentKind == "exam" ||
+                url.contains("workOrExam=1", ignoreCase = true) ||
+                url.contains("/exam/", ignoreCase = true) -> TaskKind.EXAM
+            else -> null
+        }
     }
 
     private fun firstGroup(regex: Regex, text: String): String =
@@ -215,23 +237,38 @@ object NoticeExtract {
         now: Long = System.currentTimeMillis(),
     ): List<TaskItem> {
         val groups = LinkedHashMap<String, MutableList<XuexitongNotice>>()
-        notices.forEach { notice ->
+        val semanticKeyByCourseTitle = HashMap<String, String>()
+        // 先处理真实通知，再合并 cw: 课程直查作业，避免同作业出现两条卡片
+        val ordered = notices.sortedBy { if (it.id.startsWith("cw:")) 1 else 0 }
+        ordered.forEach { notice ->
             val kind = kindOf(notice) ?: return@forEach
             val taskRef = taskRef(notice)
             val course = firstGroup(courseLine, notice.content)
             val name = firstGroup(homeworkLine, notice.content)
                 .ifBlank { firstGroup(examLine, notice.content) }
                 .ifBlank { notice.attachmentName }
+            val semantic = if (course.isNotBlank() && name.isNotBlank()) {
+                "${CourseMatch.normalize(course)}|${CourseMatch.normalize(name)}"
+            } else {
+                ""
+            }
             val key = when {
+                notice.id.startsWith("cw:") && semantic.isNotBlank() && semantic in semanticKeyByCourseTitle ->
+                    semanticKeyByCourseTitle.getValue(semantic)
                 taskRef.isNotBlank() -> "t:$taskRef"
                 course.isNotBlank() && name.isNotBlank() -> "c:$course|$name"
                 else -> "n:${notice.id}"
             }
+            if (semantic.isNotBlank()) semanticKeyByCourseTitle.putIfAbsent(semantic, key)
             groups.getOrPut(key) { mutableListOf() }.add(notice)
         }
 
         return groups.map { (key, list) ->
-            val sorted = list.sortedByDescending { it.timeMillis }
+            val sorted = list.sortedWith(
+                compareByDescending<XuexitongNotice> { if (it.attachmentUrl.isNotBlank()) 1 else 0 }
+                    .thenByDescending { if (explicitEnd.containsMatchIn(it.content) || examRange.containsMatchIn(it.content)) 1 else 0 }
+                    .thenByDescending { it.timeMillis }
+            )
             val latest = sorted.first()
             val kind = kindOf(latest) ?: TaskKind.HOMEWORK
             val course = sorted.asSequence()

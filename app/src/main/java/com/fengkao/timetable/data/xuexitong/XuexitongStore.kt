@@ -29,8 +29,10 @@ class XuexitongStore(context: Context) {
                 .remove(KEY_LOCAL_READ)
                 .remove(KEY_ARCHIVED)
                 .remove(KEY_DONE_TASKS)
+                .remove(KEY_SERVER_DONE_TASKS)
                 .remove(KEY_BASELINE_DONE)
                 .remove(KEY_LAST_FETCH)
+                .remove(KEY_LAST_WORK_FETCH)
         }
         check(editor.commit()) { "学习通登录信息保存失败，请重试" }
     }
@@ -54,7 +56,7 @@ class XuexitongStore(context: Context) {
 
     fun saveNotices(notices: List<XuexitongNotice>) {
         val encoded = runCatching {
-            json.encodeToString(ListSerializer(XuexitongNotice.serializer()), notices.take(200))
+            json.encodeToString(ListSerializer(XuexitongNotice.serializer()), notices.take(100))
         }.getOrDefault("[]")
         prefs.edit().putString(KEY_NOTICES, encoded).apply()
     }
@@ -90,6 +92,12 @@ class XuexitongStore(context: Context) {
         prefs.edit().putStringSet(KEY_DONE_TASKS, keys.toSet()).apply()
     }
 
+    fun serverDoneTaskKeys(): Set<String> = prefs.getStringSet(KEY_SERVER_DONE_TASKS, emptySet()).orEmpty().toSet()
+
+    fun setServerDoneTaskKeys(keys: Collection<String>) {
+        prefs.edit().putStringSet(KEY_SERVER_DONE_TASKS, keys.toSet()).apply()
+    }
+
     fun baselineDone(): Boolean = prefs.getBoolean(KEY_BASELINE_DONE, false)
 
     fun setBaselineDone() {
@@ -100,6 +108,12 @@ class XuexitongStore(context: Context) {
 
     fun setLastFetchAt(value: Long) {
         prefs.edit().putLong(KEY_LAST_FETCH, value).apply()
+    }
+
+    fun lastWorkFetchAt(): Long = prefs.getLong(KEY_LAST_WORK_FETCH, 0L)
+
+    fun setLastWorkFetchAt(value: Long) {
+        prefs.edit().putLong(KEY_LAST_WORK_FETCH, value).apply()
     }
 
     fun notifyEnabled(): Boolean = prefs.getBoolean(KEY_NOTIFY_ENABLED, true)
@@ -114,6 +128,12 @@ class XuexitongStore(context: Context) {
         prefs.edit().putBoolean(KEY_SESSION_EXPIRED, value).apply()
     }
 
+    fun evalComment(): String = prefs.getString(KEY_EVAL_COMMENT, "好")?.takeIf { it.isNotBlank() } ?: "好"
+
+    fun setEvalComment(value: String) {
+        prefs.edit().putString(KEY_EVAL_COMMENT, value.trim().ifBlank { "好" }).apply()
+    }
+
     fun clear() {
         prefs.edit().clear().apply()
     }
@@ -126,9 +146,12 @@ class XuexitongStore(context: Context) {
         const val KEY_LOCAL_READ = "local_read"
         const val KEY_ARCHIVED = "archived_ids"
         const val KEY_DONE_TASKS = "done_task_keys"
+        const val KEY_SERVER_DONE_TASKS = "server_done_task_keys"
         const val KEY_BASELINE_DONE = "baseline_done"
         const val KEY_LAST_FETCH = "last_fetch_at"
+        const val KEY_LAST_WORK_FETCH = "last_work_fetch_at"
         const val KEY_NOTIFY_ENABLED = "notify_enabled"
         const val KEY_SESSION_EXPIRED = "session_expired"
+        const val KEY_EVAL_COMMENT = "eval_default_comment"
     }
 }

@@ -190,7 +190,11 @@ private fun ChangeRow(change: CourseChange) {
         ChangeType.ADDED -> Triple(GREEN_SOFT, GREEN_DEEP, "新增")
         ChangeType.CHANGED -> Triple(AMBER_SOFT, AMBER_DEEP, "调整")
         ChangeType.REMOVED -> Triple(RED_SOFT, RED_DEEP, "取消")
-        else -> Triple(Color(0xFFEFF0F3), TEXT_SUB, "变化")
+        else -> Triple(
+            if (com.fengkao.timetable.ui.theme.IsDark) Color(0xFF2C2C34) else Color(0xFFEFF0F3),
+            TEXT_SUB,
+            "变化",
+        )
     }
     val timeText = remember(change.detectedAt) {
         SimpleDateFormat("M.d HH:mm", Locale.CHINA).format(Date(change.detectedAt))

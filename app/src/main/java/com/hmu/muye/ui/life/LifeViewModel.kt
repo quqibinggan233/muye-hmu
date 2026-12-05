@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fengkao.timetable.TimetableApp
-import com.hmu.muye.data.campus.HairdryerBookmark
 import com.hmu.muye.data.campus.HmuCampus
 import com.hmu.muye.data.campus.PortalAuthResult
 import com.hmu.muye.data.campus.PortalConfig
@@ -14,10 +13,6 @@ import com.hmu.muye.data.parcel.CustomParcelRule
 import com.hmu.muye.data.parcel.ParcelItem
 import com.hmu.muye.data.parcel.ParcelNotificationListener
 import com.hmu.muye.data.parcel.ParcelSmsScanner
-import com.hmu.muye.data.ujing.UjingClient
-import com.hmu.muye.data.ujing.UjingDeviceInfo
-import com.hmu.muye.data.ujing.UjingResult
-import com.hmu.muye.data.ujing.UjingStoreSummary
 import com.hmu.muye.data.yixiaoyuan.WaterCode
 import com.hmu.muye.data.yixiaoyuan.YixiaoyuanClient
 import com.hmu.muye.data.yixiaoyuan.YixiaoyuanCredential
@@ -47,17 +42,7 @@ data class LifeUiState(
     val archivedParcelCount: Int = 0,
     val customParcelRules: List<CustomParcelRule> = emptyList(),
     val notificationListenerEnabled: Boolean = false,
-    val hairdryerBookmarks: List<HairdryerBookmark> = emptyList(),
     val customShortcuts: List<QuickShortcut> = emptyList(),
-    val ujingConfigured: Boolean = false,
-    val ujingBusy: Boolean = false,
-    val ujingKeyword: String = "河南牧业",
-    val ujingStores: List<UjingStoreSummary> = emptyList(),
-    val ujingSelectedStore: UjingStoreSummary? = null,
-    val ujingDevices: List<UjingDeviceInfo> = emptyList(),
-    val ujingScannedDevice: UjingDeviceInfo? = null,
-    val ujingMessage: String? = null,
-    val ujingError: Boolean = false,
     val statusMessage: String? = null,
     val statusError: Boolean = false,
 )
@@ -69,9 +54,6 @@ class LifeViewModel(application: Application) : AndroidViewModel(application) {
     private val campusLife = container.campusLife
     private val parcels = container.parcels
     private val portalClient = container.portalClient
-    private val ujingClient = UjingClient(
-        log = { msg -> android.util.Log.d("UjingApi", msg) },
-    )
     private val yixiaoyuanClient = YixiaoyuanClient()
     private val waterClient = YixiaoyuanWaterClient(
         log = { msg -> android.util.Log.d("YxyWater", msg) },
@@ -89,13 +71,7 @@ class LifeViewModel(application: Application) : AndroidViewModel(application) {
                 archivedParcelCount = parcels.allItems().count { it.pickedUp },
                 customParcelRules = parcels.customRules(),
                 notificationListenerEnabled = ParcelNotificationListener.isEnabled(application),
-                hairdryerBookmarks = campusLife.hairdryerBookmarks(),
                 customShortcuts = campusLife.shortcuts(),
-                ujingConfigured = campusLife.ujingJwt().isNotBlank(),
-                ujingKeyword = campusLife.ujingKeyword(),
-                ujingSelectedStore = campusLife.ujingStoreId().takeIf { it.isNotBlank() }?.let { id ->
-                    UjingStoreSummary(id = id, name = campusLife.ujingStoreName().ifBlank { "已选门店" })
-                },
             )
         },
     )
@@ -123,9 +99,7 @@ class LifeViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = updated.copy(
                     yixiaoyuanSignedIn = cred.signedIn,
                     yixiaoyuanMobile = cred.mobile,
-                    hairdryerBookmarks = campusLife.hairdryerBookmarks(),
                     customShortcuts = campusLife.shortcuts(),
-                    ujingConfigured = campusLife.ujingJwt().isNotBlank(),
                     notificationListenerEnabled = ParcelNotificationListener.isEnabled(app),
                 )
             }
@@ -658,242 +632,18 @@ class LifeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun yixiaoyuanSignedIn(): Boolean = campusLife.yixiaoyuanCredential().signedIn
 
-    // ---------------- 吹风机：U净 + 合肥海鸟书签 ----------------
-
-    fun saveUjingJwt(jwt: String) {
-        val clean = UjingClient.cleanJwt(jwt)
-        campusLife.saveUjingJwt(clean)
-        _state.update {
-            it.copy(
-                ujingConfigured = clean.isNotBlank(),
-                ujingMessage = if (clean.isNotBlank()) "U 净 JWT 已加密保存" else "已清除 U 净凭证",
-                ujingError = false,
-                statusMessage = "U 净凭证已加密保存到本机",
-                statusError = false,
-            )
-        }
-    }
-
-    fun logoutUjing() {
-        campusLife.saveUjingJwt("")
-        _state.update {
-            it.copy(
-                ujingConfigured = false,
-                ujingStores = emptyList(),
-                ujingDevices = emptyList(),
-                ujingScannedDevice = null,
-                ujingMessage = "已退出 U 净账号",
-                ujingError = false,
-            )
-        }
-    }
-
-    fun updateUjingKeyword(keyword: String) {
-        _state.update { it.copy(ujingKeyword = keyword) }
-        campusLife.saveUjingKeyword(keyword)
-    }
-
-    fun sendUjingCaptcha(mobile: String, onSent: () -> Unit = {}) {
-        val cleanPhone = mobile.filter(Char::isDigit).take(11)
-        if (!cleanPhone.matches(Regex("^1\\d{10}$"))) {
-            _state.update { it.copy(ujingMessage = "请输入 11 位手机号", ujingError = true) }
-            return
-        }
-        if (_state.value.ujingBusy) return
-        _state.update { it.copy(ujingBusy = true, ujingMessage = null, ujingError = false) }
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { ujingClient.sendSmsCaptcha(cleanPhone) }
-            when (res) {
-                is UjingResult.Success -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = "短信验证码已发送，请查收", ujingError = false) }
-                    onSent()
-                }
-                is UjingResult.SessionExpired -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = res.reason, ujingError = true) }
-                }
-                is UjingResult.Error -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = res.message, ujingError = true) }
-                }
-            }
-        }
-    }
-
-    fun loginUjing(mobile: String, captcha: String) {
-        val cleanPhone = mobile.filter(Char::isDigit).take(11)
-        val cleanCode = captcha.trim()
-        if (!cleanPhone.matches(Regex("^1\\d{10}$")) || cleanCode.isBlank()) {
-            _state.update { it.copy(ujingMessage = "请填写手机号与短信验证码", ujingError = true) }
-            return
-        }
-        if (_state.value.ujingBusy) return
-        _state.update { it.copy(ujingBusy = true, ujingMessage = null, ujingError = false) }
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { ujingClient.loginWithSms(cleanPhone, cleanCode) }
-            when (res) {
-                is UjingResult.Success -> {
-                    campusLife.saveUjingJwt(res.data)
-                    _state.update {
-                        it.copy(
-                            ujingBusy = false,
-                            ujingConfigured = true,
-                            ujingMessage = "U 净登录成功，点击下方按钮可查看龙子湖门店空闲",
-                            ujingError = false,
-                        )
-                    }
-                    searchUjingStores()
-                }
-                is UjingResult.SessionExpired -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = res.reason, ujingError = true) }
-                }
-                is UjingResult.Error -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = res.message, ujingError = true) }
-                }
-            }
-        }
-    }
-
-    fun searchUjingStores(keyword: String = _state.value.ujingKeyword) {
-        val jwt = campusLife.ujingJwt()
-        if (jwt.isBlank()) {
-            _state.update { it.copy(ujingConfigured = false, ujingMessage = "请先登录 U 净账号", ujingError = true) }
-            return
-        }
-        if (_state.value.ujingBusy) return
-        campusLife.saveUjingKeyword(keyword)
-        _state.update { it.copy(ujingBusy = true, ujingKeyword = keyword, ujingMessage = null, ujingError = false) }
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { ujingClient.nearbyStores(jwt, keyword = keyword) }
-            when (res) {
-                is UjingResult.Success -> {
-                    val selectedId = _state.value.ujingSelectedStore?.id
-                    val updatedSelected = res.data.firstOrNull { it.id == selectedId } ?: _state.value.ujingSelectedStore
-                    _state.update {
-                        it.copy(
-                            ujingBusy = false,
-                            ujingStores = res.data,
-                            ujingSelectedStore = updatedSelected,
-                            ujingMessage = if (res.data.isEmpty()) "2 km 内暂未匹配到门店，可清空关键词再查" else "查到 ${res.data.size} 家 U 净门店",
-                            ujingError = false,
-                        )
-                    }
-                }
-                is UjingResult.SessionExpired -> handleUjingExpired(res.reason)
-                is UjingResult.Error -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = res.message, ujingError = true) }
-                }
-            }
-        }
-    }
-
-    fun selectUjingStore(store: UjingStoreSummary) {
-        campusLife.saveUjingStore(store.id, store.name)
-        _state.update { it.copy(ujingSelectedStore = store) }
-        refreshUjingStore(store.id)
-    }
-
-    fun refreshUjingStore(storeId: String = _state.value.ujingSelectedStore?.id.orEmpty()) {
-        if (storeId.isBlank()) {
-            searchUjingStores()
-            return
-        }
-        val jwt = campusLife.ujingJwt()
-        if (jwt.isBlank()) {
-            handleUjingExpired("请先登录 U 净账号")
-            return
-        }
-        if (_state.value.ujingBusy) return
-        _state.update { it.copy(ujingBusy = true, ujingMessage = null, ujingError = false) }
-        viewModelScope.launch {
-            val devRes = withContext(Dispatchers.IO) { ujingClient.storeDevices(jwt, storeId) }
-            when (devRes) {
-                is UjingResult.Success -> {
-                    _state.update {
-                        it.copy(
-                            ujingBusy = false,
-                            ujingDevices = devRes.data,
-                            ujingMessage = if (devRes.data.isEmpty()) "该门店空闲计数来自门店看板；查看单机状态可扫机身码" else "已更新 ${devRes.data.size} 台设备状态",
-                            ujingError = false,
-                        )
-                    }
-                }
-                is UjingResult.SessionExpired -> handleUjingExpired(devRes.reason)
-                is UjingResult.Error -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = devRes.message, ujingError = true) }
-                }
-            }
-        }
-    }
-
-    fun scanUjingQr(qrCode: String) {
-        val clean = qrCode.trim()
-        if (clean.isBlank()) return
-        val jwt = campusLife.ujingJwt()
-        if (jwt.isBlank()) {
-            handleUjingExpired("扫码查机需先登录 U 净账号")
-            return
-        }
-        if (_state.value.ujingBusy) return
-        _state.update { it.copy(ujingBusy = true, ujingMessage = null, ujingError = false) }
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { ujingClient.scanDeviceQr(jwt, clean) }
-            when (res) {
-                is UjingResult.Success -> {
-                    _state.update {
-                        it.copy(
-                            ujingBusy = false,
-                            ujingScannedDevice = res.data,
-                            ujingMessage = "已读取：${res.data.name}（${res.data.statusText}）",
-                            ujingError = false,
-                        )
-                    }
-                }
-                is UjingResult.SessionExpired -> handleUjingExpired(res.reason)
-                is UjingResult.Error -> {
-                    _state.update { it.copy(ujingBusy = false, ujingMessage = res.message, ujingError = true) }
-                }
-            }
-        }
-    }
-
-    private fun handleUjingExpired(reason: String) {
-        campusLife.saveUjingJwt("")
-        _state.update {
-            it.copy(
-                ujingBusy = false,
-                ujingConfigured = false,
-                ujingMessage = reason,
-                ujingError = true,
-            )
-        }
-    }
-
-    fun addHairdryerBookmark(label: String, payload: String) {
-        campusLife.addHairdryerBookmark(label, payload)
-        _state.update {
-            it.copy(
-                hairdryerBookmarks = campusLife.hairdryerBookmarks(),
-                statusMessage = "已收藏海鸟吹风机码：$label",
-                statusError = false,
-            )
-        }
-    }
-
-    fun removeHairdryerBookmark(id: String) {
-        campusLife.removeHairdryerBookmark(id)
-        _state.update { it.copy(hairdryerBookmarks = campusLife.hairdryerBookmarks()) }
-    }
-
     // ---------------- 快递取件码 ----------------
 
     fun ingestClipboardOrRawText(rawText: String): Boolean {
-        val added = parcels.ingestText(rawText, source = "手动识别")
-        if (added != null) {
-            _state.update {
-                it.copy(
-                    statusMessage = "已识别取件码：${added.code}（${added.station}）",
-                    statusError = false,
-                )
+        val added = parcels.ingestAll(rawText, source = "剪贴板/粘贴")
+        if (added.isNotEmpty()) {
+            val summary = if (added.size == 1) {
+                val item = added.first()
+                "已识别取件码：${item.code}（${item.station}）"
+            } else {
+                "已识别 ${added.size} 件取件码：${added.joinToString("、") { it.code }}"
             }
+            _state.update { it.copy(statusMessage = summary, statusError = false) }
             return true
         }
         _state.update {
@@ -915,6 +665,21 @@ class LifeViewModel(application: Application) : AndroidViewModel(application) {
     fun markParcelPickedUp(id: String) {
         parcels.markPickedUp(id, true)
         _state.update { it.copy(statusMessage = "已标记取件并归档", statusError = false) }
+    }
+
+    fun markStationParcelsPickedUp(station: String) {
+        val ids = _state.value.pendingParcels.filter { it.station == station }.map { it.id }
+        val count = parcels.markAllPickedUp(ids)
+        if (count > 0) {
+            _state.update { it.copy(statusMessage = "已将「$station」$count 件快递标为已取", statusError = false) }
+        }
+    }
+
+    fun markAllParcelsPickedUp() {
+        val count = parcels.markAllPickedUp()
+        if (count > 0) {
+            _state.update { it.copy(statusMessage = "已一键标记全部 $count 件快递为已取", statusError = false) }
+        }
     }
 
     fun scanRecentSms() {

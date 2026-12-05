@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CardWhite
 import com.fengkao.timetable.ui.theme.InkGray
 import com.fengkao.timetable.ui.theme.InkMid
@@ -195,7 +196,7 @@ fun ChaoxingDirectLoginDialog(
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("切换网页验证登录", color = BrandGreen, fontWeight = FontWeight.Medium)
+                        Text("切换网页验证登录", color = BrandInk, fontWeight = FontWeight.Medium)
                     }
                 } else {
                     TextButton(

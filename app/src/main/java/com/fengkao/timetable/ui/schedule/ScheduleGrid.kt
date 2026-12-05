@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fengkao.timetable.data.model.CourseBlock
 import com.fengkao.timetable.data.model.PeriodTime
+import com.fengkao.timetable.data.model.normalizePeriodTimes
 import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CoursePalette
 import com.fengkao.timetable.ui.theme.IsDark
 import com.fengkao.timetable.ui.theme.InkDark
@@ -92,104 +94,141 @@ fun ScheduleGrid(
     onCourseClick: (CourseBlock) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 只由设置决定：勾选“显示周六 / 周日”就恒显示 7 列（即使当周末没课），
-    // 避免列数随周次忽宽忽窄、也避免开关看起来“失灵”。
-    val shownDays = if (showWeekend) 1..7 else 1..5
-    val maxPeriod = maxOf(8, weekCourses.maxOfOrNull { it.endPeriod } ?: 8)
-    val narrow = shownDays.last > 5
-    val headerBg = if (IsDark) Color(0xFF1C1C20) else Color.White
-    val weekendColor = BrandGreen
-
     Column(modifier) {
-        // ---- 横轴：交叉角月份（强调色）+ 单字星期 + 日期 + 圆点 ----
-        Row(
+        ScheduleGridHeader(
+            weekStart = weekStart,
+            today = today,
+            showWeekend = showWeekend,
+        )
+        ScheduleGridBody(
+            weekCourses = weekCourses,
+            periodTimes = periodTimes,
+            paletteMap = paletteMap,
+            showWeekend = showWeekend,
+            draft = draft,
+            onCourseClick = onCourseClick,
+        )
+    }
+}
+
+/** 课表顶部固定横轴：月份 + 星期 + 日期。 */
+@Composable
+fun ScheduleGridHeader(
+    weekStart: LocalDate,
+    today: LocalDate?,
+    showWeekend: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val shownDays = if (showWeekend) 1..7 else 1..5
+    val headerBg = if (IsDark) Color(0xFF1C1C20) else Color.White
+    val weekendColor = BrandInk
+
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(HeaderHeight)
+            .background(headerBg)
+    ) {
+        Box(
             Modifier
-                .fillMaxWidth()
-                .height(HeaderHeight)
-                .background(headerBg)
+                .width(LeftColumnWidth)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center,
         ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "${weekStart.monthValue}",
+                    fontSize = 20.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = BrandInk,
+                )
+                Text(
+                    MONTH_EN[weekStart.monthValue - 1],
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    letterSpacing = 1.sp,
+                    color = BrandInk.copy(alpha = 0.65f),
+                )
+            }
+        }
+        shownDays.forEach { day ->
+            val date = weekStart.plusDays((day - 1).toLong())
+            val isToday = today != null && today == date
+            val isWeekend = day >= 6
+            val dayColor = when {
+                isToday -> TodayAccent
+                isWeekend -> weekendColor
+                else -> InkMid
+            }
             Box(
                 Modifier
-                    .width(LeftColumnWidth)
+                    .weight(1f)
                     .fillMaxHeight(),
-                // 月份始终居中于两轴交点
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "${weekStart.monthValue}",
-                        fontSize = 20.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = BrandGreen,
+                        if (isToday) "今" else DAY_CHARS[day - 1],
+                        fontSize = 11.44.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = if (isToday || isWeekend) FontWeight.SemiBold else FontWeight.Medium,
+                        color = dayColor,
                     )
                     Text(
-                        MONTH_EN[weekStart.monthValue - 1],
-                        fontSize = 8.sp,
+                        "${date.dayOfMonth}",
+                        fontSize = 8.32.sp,
                         lineHeight = 10.sp,
-                        letterSpacing = 1.sp,
-                        color = BrandGreen.copy(alpha = 0.65f),
+                        color = when {
+                            isToday -> TodayAccent
+                            isWeekend -> weekendColor.copy(alpha = 0.75f)
+                            else -> InkGray
+                        },
                     )
-                }
-            }
-            shownDays.forEach { day ->
-                val date = weekStart.plusDays((day - 1).toLong())
-                val isToday = today != null && today == date
-                val isWeekend = day >= 6
-                val dayColor = when {
-                    isToday -> TodayAccent
-                    isWeekend -> weekendColor
-                    else -> InkMid
-                }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            if (isToday) "今" else DAY_CHARS[day - 1],
-                            // 横轴字号：14.3sp 调小 20% → 11.44sp
-                            fontSize = 11.44.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = if (isToday || isWeekend) FontWeight.SemiBold else FontWeight.Medium,
-                            color = dayColor,
-                        )
-                        Text(
-                            "${date.dayOfMonth}",
-                            // 横轴字号：10.4sp 调小 20% → 8.32sp
-                            fontSize = 8.32.sp,
-                            lineHeight = 10.sp,
-                            color = when {
-                                isToday -> TodayAccent
-                                isWeekend -> weekendColor.copy(alpha = 0.75f)
-                                else -> InkGray
-                            },
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Box(
-                            Modifier
-                                .size(3.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        isToday -> TodayAccent
-                                        else -> InkGray.copy(alpha = 0.35f)
-                                    }
-                                )
-                        )
-                    }
+                    Spacer(Modifier.height(2.dp))
+                    Box(
+                        Modifier
+                            .size(3.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isToday -> TodayAccent
+                                    else -> InkGray.copy(alpha = 0.35f)
+                                }
+                            )
+                    )
                 }
             }
         }
+    }
+}
 
-        // ---- 主体：时间轴（无底色）+ 白色网格 ----
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(RowHeight * maxPeriod)
-        ) {
+/** 课表可纵向滚动主体：节次时间轴 + 网格 + 课程块 + 排课草稿层。 */
+@Composable
+fun ScheduleGridBody(
+    weekCourses: List<CourseBlock>,
+    periodTimes: List<PeriodTime>,
+    paletteMap: Map<String, CoursePalette> = emptyMap(),
+    showWeekend: Boolean = true,
+    draft: GridDraft? = null,
+    onCourseClick: (CourseBlock) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shownDays = if (showWeekend) 1..7 else 1..5
+    val maxPeriod = maxOf(
+        12,
+        periodTimes.size.coerceAtMost(14),
+        weekCourses.maxOfOrNull { it.endPeriod } ?: 12,
+    )
+    val resolvedPeriodTimes = normalizePeriodTimes(periodTimes, minCount = maxPeriod)
+    val narrow = shownDays.last > 5
+
+    // ---- 主体：时间轴（无底色）+ 网格 ----
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(RowHeight * maxPeriod)
+    ) {
             Row(Modifier.fillMaxSize()) {
                 Column(
                     Modifier
@@ -197,7 +236,7 @@ fun ScheduleGrid(
                         .fillMaxHeight()
                 ) {
                     for (p in 1..maxPeriod) {
-                        val pt = periodTimes.getOrNull(p - 1)
+                        val pt = resolvedPeriodTimes.getOrNull(p - 1)
                         Box(
                             Modifier.fillMaxWidth().height(RowHeight),
                             contentAlignment = Alignment.Center,
@@ -360,7 +399,6 @@ fun ScheduleGrid(
             }
         }
     }
-}
 
 /** 排课草稿卡：半透明底 + 虚线感描边，与真课程明显区分；撞课转红 */
 @Composable
@@ -375,8 +413,8 @@ private fun GhostCard(
     narrow: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val base = if (conflict) Color(0xFFFFE4E6) else BrandGreen
-    val ink = if (conflict) Color(0xFFBE123C) else BrandGreen
+    val base = if (conflict) Color(0xFFFFE4E6) else BrandInk
+    val ink = if (conflict) Color(0xFFBE123C) else BrandInk
     Column(
         modifier
             .fillMaxWidth()

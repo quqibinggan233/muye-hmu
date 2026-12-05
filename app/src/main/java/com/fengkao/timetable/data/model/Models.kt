@@ -168,3 +168,38 @@ enum class NoteKind(val label: String) {
 
 /** 河南牧业经济学院作息时间表（默认 12 节） */
 fun defaultPeriodTimes(): List<PeriodTime> = com.hmu.muye.data.campus.HmuCampusDirectory.DEFAULT_PERIOD_TIMES
+
+/**
+ * 归一化作息节次列表：按 period 1..targetSize 连续对齐，缺失节次用默认作息补齐，
+ * 超出默认节数（如第 13 节）时按上一节结束 + 10 分钟课间、45 分钟课时顺序顺延，确保无空白行。
+ */
+fun normalizePeriodTimes(
+    raw: List<PeriodTime>,
+    minCount: Int = defaultPeriodTimes().size,
+    defaults: List<PeriodTime> = defaultPeriodTimes(),
+): List<PeriodTime> {
+    val byPeriod = raw
+        .filter {
+            it.period >= 1 &&
+                it.startHour in 0..23 && it.startMinute in 0..59 &&
+                it.endHour in 0..23 && it.endMinute in 0..59
+        }
+        .associateBy { it.period }
+    val defaultByPeriod = defaults.associateBy { it.period }
+    val targetSize = maxOf(minCount, defaults.size, byPeriod.keys.maxOrNull() ?: 0).coerceAtLeast(1)
+    val out = ArrayList<PeriodTime>(targetSize)
+    for (p in 1..targetSize) {
+        val resolved = byPeriod[p] ?: defaultByPeriod[p] ?: run {
+            val prev = out.lastOrNull()
+            if (prev == null) {
+                PeriodTime(p, 8, 0, 8, 45)
+            } else {
+                val startTotal = (prev.endHour * 60 + prev.endMinute + 10).coerceAtMost(23 * 60 + 50)
+                val endTotal = (startTotal + 45).coerceAtMost(23 * 60 + 59)
+                PeriodTime(p, startTotal / 60, startTotal % 60, endTotal / 60, endTotal % 60)
+            }
+        }
+        out += resolved
+    }
+    return out
+}

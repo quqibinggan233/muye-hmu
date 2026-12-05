@@ -15,6 +15,7 @@ import com.fengkao.timetable.data.TermCalculator
 import com.fengkao.timetable.data.model.CourseMeta
 import com.fengkao.timetable.data.model.PeriodTime
 import com.fengkao.timetable.data.model.defaultPeriodTimes
+import com.fengkao.timetable.data.model.normalizePeriodTimes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -46,6 +47,7 @@ data class AppSettings(
     val lastTerm: Int = 0,
     val lastSyncAt: Long = 0L,
     val periodTimesJson: String = "",
+    val periodTimesManual: Boolean = false,
     /** 学期总周数（默认 16 周） */
     val termWeeks: Int = 16,
     /** 学期周数是否由用户手动调整（为 true 时同课表同步不再自动覆盖，切到新学期时自动重置） */
@@ -90,7 +92,8 @@ data class AppSettings(
     fun periodTimes(): List<PeriodTime> =
         if (periodTimesJson.isBlank()) defaultPeriodTimes()
         else runCatching {
-            json.decodeFromString(ListSerializer(PeriodTime.serializer()), periodTimesJson)
+            val decoded = json.decodeFromString(ListSerializer(PeriodTime.serializer()), periodTimesJson)
+            normalizePeriodTimes(decoded)
         }.getOrDefault(defaultPeriodTimes())
 }
 
@@ -122,6 +125,7 @@ class SettingsStore(private val context: Context) {
         val lastTerm = intPreferencesKey("last_term")
         val lastSyncAt = longPreferencesKey("last_sync_at")
         val periodTimes = stringPreferencesKey("period_times_json")
+        val periodTimesManual = booleanPreferencesKey("period_times_manual")
         val termWeeks = intPreferencesKey("term_weeks")
         val termWeeksManual = booleanPreferencesKey("term_weeks_manual")
         val showWeekend = booleanPreferencesKey("show_weekend")
@@ -157,6 +161,7 @@ class SettingsStore(private val context: Context) {
             lastTerm = p[Keys.lastTerm] ?: 0,
             lastSyncAt = p[Keys.lastSyncAt] ?: 0L,
             periodTimesJson = p[Keys.periodTimes].orEmpty(),
+            periodTimesManual = p[Keys.periodTimesManual] ?: false,
             termWeeks = (p[Keys.termWeeks] ?: 16).coerceIn(4, 30),
             termWeeksManual = p[Keys.termWeeksManual] ?: false,
             showWeekend = p[Keys.showWeekend] ?: true,
@@ -265,8 +270,14 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun setPeriodTimes(list: List<PeriodTime>) = context.dataStore.edit {
-        it[Keys.periodTimes] = json.encodeToString(ListSerializer(PeriodTime.serializer()), list)
+    suspend fun setPeriodTimes(list: List<PeriodTime>, manual: Boolean = true) = context.dataStore.edit {
+        it[Keys.periodTimes] = json.encodeToString(ListSerializer(PeriodTime.serializer()), normalizePeriodTimes(list))
+        it[Keys.periodTimesManual] = manual
+    }
+
+    suspend fun resetPeriodTimesAuto() = context.dataStore.edit {
+        it.remove(Keys.periodTimes)
+        it[Keys.periodTimesManual] = false
     }
 
     suspend fun setTermWeeks(weeks: Int, manual: Boolean = true) = context.dataStore.edit {

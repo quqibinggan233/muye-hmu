@@ -26,7 +26,6 @@ enum class StudySubTab(val label: String) {
     GRADES("成绩"),
     EXAMS("考试"),
     EMPTY_ROOMS("空教室"),
-    LIBRARY("图书馆"),
 }
 
 data class StudyUiState(
@@ -46,14 +45,12 @@ data class StudyUiState(
     val periodQuery: String = "3-4节",
     val selectedDayOfWeek: Int = LocalDate.now().dayOfWeek.value,
     val emptyRooms: List<EmptyRoomSlot> = emptyList(),
-    val libraryUrl: String = "",
 )
 
 class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = (application as TimetableApp).container
     private val jwStore = container.jwStore
-    private val campusLife = container.campusLife
 
     private val _state = MutableStateFlow(loadInitial())
     val state = _state.asStateFlow()
@@ -68,17 +65,11 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             exams = jwStore.exams(),
             examsUpdatedAt = jwStore.examsUpdatedAt(),
             examNotes = jwStore.examNotes(),
-            libraryUrl = campusLife.libraryUrl(),
         )
     }
 
     fun refreshSessionState() {
-        _state.update {
-            it.copy(
-                jwConnected = jwStore.hasSession(),
-                libraryUrl = campusLife.libraryUrl(),
-            )
-        }
+        _state.update { it.copy(jwConnected = jwStore.hasSession()) }
     }
 
     fun selectSubTab(tab: StudySubTab) {
@@ -296,10 +287,5 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-    }
-
-    fun saveLibraryUrl(url: String) {
-        campusLife.setLibraryUrl(url)
-        _state.update { it.copy(libraryUrl = url.trim(), statusMessage = "已保存图书馆网页链接", statusIsError = false) }
     }
 }

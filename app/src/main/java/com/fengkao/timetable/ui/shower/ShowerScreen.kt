@@ -59,7 +59,8 @@ private fun ShowerContent(model: ShowerViewModel, embedded: Boolean) {
     var notePhone by rememberSaveable { mutableStateOf<String?>(null) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { it.contents?.let(model::bind) }
     fun scan() { scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-        .setPrompt("扫描趣智校园热水器二维码").setBeepEnabled(false).setOrientationLocked(false)) }
+        .setCaptureActivity(com.hmu.muye.ui.scan.PortraitCaptureActivity::class.java)
+        .setPrompt("扫描趣智校园热水器二维码").setBeepEnabled(false).setOrientationLocked(true)) }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) scan() else model.message("未开启相机权限，可手动输入设备码")
     }

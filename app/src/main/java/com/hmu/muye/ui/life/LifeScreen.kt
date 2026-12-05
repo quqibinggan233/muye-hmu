@@ -1,9 +1,10 @@
 package com.hmu.muye.ui.life
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -53,7 +53,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,6 +75,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fengkao.timetable.ui.navigation.LocalPageActive
 import com.fengkao.timetable.ui.theme.BrandGreen
 import com.fengkao.timetable.ui.theme.BrandGreenSoft
+import com.fengkao.timetable.ui.theme.BrandInk
 import com.fengkao.timetable.ui.theme.CardWhite
 import com.fengkao.timetable.ui.theme.Hairline
 import com.fengkao.timetable.ui.theme.InkDark
@@ -95,16 +95,14 @@ import com.hmu.muye.data.parcel.IdentityCodeShortcuts
 import com.hmu.muye.data.parcel.ParcelItem
 import com.hmu.muye.data.parcel.ParcelNotificationListener
 import com.hmu.muye.data.parcel.ParcelSmsScanner
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 
 /**
- * 「生活」Tab —— 方案 A（一屏分层宫格，严格不含宿舍电费）：
+ * 「生活」Tab（一屏分层卡片，严格不含宿舍电费）：
  * 1. 顶部校区标识 + 龙子湖校园网 Portal 认证胶囊
  * 2. 易校园一卡通余额条（含低余额阈值本地提醒）
- * 3. 动态待取快递卡（有件展示取件码/已取；无件折叠为单行；内置淘宝/拼多多身份码深链 + 通知/剪贴板/可选短信识别）
- * 4. 2×2 核心设备瓷砖（慧生活 798 喝水 / 易校园洗澡用水码 / U净+海鸟吹风机 / 乐仔生活洗衣机）
- * 5. 校内速查与快捷入口（校历作息 / 校区速查 / 图书馆 / 自定义快捷入口）
+ * 3. 动态待取快递卡（按驿站分组 + 大字取件码点击复制 + 一键全部已取 + 淘宝/菜鸟/拼多多出库码 + 剪贴板/通知/短信识别）
+ * 4. 1×2 核心设备瓷砖（慧生活 798 喝水 / 易校园洗澡用水码）
+ * 5. 校内速查与快捷入口（校历作息 / 校区速查 / 自定义快捷入口）
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,12 +129,9 @@ fun LifeScreen(
     var showWaterSheet by rememberSaveable { mutableStateOf(false) }
     var showParcelAddDialog by rememberSaveable { mutableStateOf(false) }
     var showParcelRulesDialog by rememberSaveable { mutableStateOf(false) }
-    var showUjingDialog by rememberSaveable { mutableStateOf(false) }
-    var showHainiaoSheet by rememberSaveable { mutableStateOf(false) }
     var showCalendarDialog by rememberSaveable { mutableStateOf(false) }
     var showPlacesDialog by rememberSaveable { mutableStateOf(false) }
     var showShortcutsSheet by rememberSaveable { mutableStateOf(false) }
-    var pendingScannedQr by rememberSaveable { mutableStateOf<String?>(null) }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -152,67 +147,9 @@ fun LifeScreen(
         }
     }
 
-    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val raw = result.contents?.trim().orEmpty()
-        if (raw.isNotBlank()) {
-            pendingScannedQr = raw
-            IdentityCodeShortcuts.openScannedPaymentOrWeb(context, raw)
-        }
-    }
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            qrScanner.launch(
-                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt("扫描合肥海鸟吹风机二维码")
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false),
-            )
-        }
-    }
-
-    fun startHainiaoScan() {
-        if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            qrScanner.launch(
-                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt("扫描合肥海鸟吹风机二维码")
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false),
-            )
-        } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
-
-    val ujingScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val raw = result.contents?.trim().orEmpty()
-        if (raw.isNotBlank()) lifeModel.scanUjingQr(raw)
-    }
-    val ujingCameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            ujingScanner.launch(
-                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt("扫描宿舍 U 净设备二维码")
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false),
-            )
-        }
-    }
-
-    fun startUjingScan() {
-        if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            ujingScanner.launch(
-                ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt("扫描宿舍 U 净设备二维码")
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false),
-            )
-        } else {
-            ujingCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        }
+    fun readClipboardText(): String {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        return cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
     }
 
     Column(
@@ -264,19 +201,33 @@ fun LifeScreen(
             )
         }
 
-        // 3. 动态待取快递卡（有件展示、无件自动折叠）
+        // 3. 动态待取快递卡（按驿站分组 + 大字取件码 + 一键全部已取）
         ParcelCard(
             pending = state.pendingParcels,
             listenerEnabled = state.notificationListenerEnabled,
             onMarkPicked = lifeModel::markParcelPickedUp,
+            onMarkStationPicked = lifeModel::markStationParcelsPickedUp,
+            onMarkAllPicked = lifeModel::markAllParcelsPickedUp,
+            onCopyCode = { code ->
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("parcel_code", code))
+                Toast.makeText(context, "已复制取件码：$code", Toast.LENGTH_SHORT).show()
+            },
             onOpenTaobaoCode = { IdentityCodeShortcuts.openTaobaoIdentityCode(context) },
+            onOpenCainiaoCode = { IdentityCodeShortcuts.openCainiaoIdentityCode(context) },
             onOpenPddCode = { IdentityCodeShortcuts.openPinduoduo(context) },
+            onQuickPaste = {
+                val clip = readClipboardText()
+                if (clip.isBlank() || !lifeModel.ingestClipboardOrRawText(clip)) {
+                    showParcelAddDialog = true
+                }
+            },
             onAddManual = { showParcelAddDialog = true },
             onScanSms = ::triggerSmsScan,
             onOpenRules = { showParcelRulesDialog = true },
         )
 
-        // 4. 2×2 核心设备瓷砖
+        // 4. 1×2 核心设备瓷砖（喝水 + 洗澡用水码）
         Row(
             Modifier.fillMaxWidth().height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -307,23 +258,6 @@ fun LifeScreen(
             )
         }
 
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            HairdryerTile(
-                bookmarkCount = state.hairdryerBookmarks.size,
-                ujingStoreName = state.ujingSelectedStore?.name,
-                onOpenUjing = { showUjingDialog = true },
-                onOpenHainiao = { showHainiaoSheet = true },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            LaundryTile(
-                onOpenLezai = { IdentityCodeShortcuts.openLezai(context) },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-        }
-
         // 5. 校内速查与快捷入口
         LifeCardContainer {
             Text("校内速查与快捷入口", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkGray)
@@ -331,7 +265,6 @@ fun LifeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickPillButton("校历作息", Modifier.weight(1f)) { showCalendarDialog = true }
                 QuickPillButton("校区速查", Modifier.weight(1f)) { showPlacesDialog = true }
-                QuickPillButton("图书馆", Modifier.weight(1f)) { IdentityCodeShortcuts.openWeChat(context) }
                 QuickPillButton("+ 快捷", Modifier.weight(1f)) { showShortcutsSheet = true }
             }
             if (state.customShortcuts.isNotEmpty()) {
@@ -351,7 +284,7 @@ fun LifeScreen(
                             Text(sc.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
                             Text(sc.subtitle, fontSize = 11.sp, color = InkGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text("打开 →", fontSize = 12.sp, color = BrandGreen, fontWeight = FontWeight.SemiBold)
+                        Text("打开 →", fontSize = 12.sp, color = BrandInk, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -377,7 +310,7 @@ fun LifeScreen(
                         ) {
                             Text(
                                 if (campus == state.campus) "✓ ${campus.label}" else campus.label,
-                                color = if (campus == state.campus) BrandGreen else InkDark,
+                                color = if (campus == state.campus) BrandInk else InkDark,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -454,10 +387,7 @@ fun LifeScreen(
     if (showParcelAddDialog) {
         ParcelIngestDialog(
             onDismiss = { showParcelAddDialog = false },
-            onPasteClipboard = {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-            },
+            onPasteClipboard = ::readClipboardText,
             onIngestText = { text ->
                 if (lifeModel.ingestClipboardOrRawText(text)) showParcelAddDialog = false
             },
@@ -476,49 +406,6 @@ fun LifeScreen(
             onOpenNotificationSettings = { ParcelNotificationListener.openSettings(context) },
             onAddRule = lifeModel::addCustomParcelRule,
             onRemoveRule = lifeModel::removeCustomParcelRule,
-        )
-    }
-
-    if (showUjingDialog) {
-        var smsCooldown by rememberSaveable { mutableIntStateOf(0) }
-        LaunchedEffect(smsCooldown) {
-            if (smsCooldown > 0) {
-                kotlinx.coroutines.delay(1000L)
-                smsCooldown -= 1
-            }
-        }
-        UjingSheet(
-            state = state,
-            smsCooldown = smsCooldown,
-            onDismiss = { showUjingDialog = false },
-            onSendCaptcha = { phone -> lifeModel.sendUjingCaptcha(phone) { smsCooldown = 60 } },
-            onLogin = { phone, code -> lifeModel.loginUjing(phone, code) },
-            onSaveJwt = lifeModel::saveUjingJwt,
-            onLogout = lifeModel::logoutUjing,
-            onKeywordChange = lifeModel::updateUjingKeyword,
-            onSearchStores = { lifeModel.searchUjingStores() },
-            onSelectStore = lifeModel::selectUjingStore,
-            onRefreshStore = { lifeModel.refreshUjingStore() },
-            onScanQr = ::startUjingScan,
-            onOpenWeChat = { IdentityCodeShortcuts.openWeChat(context) },
-        )
-    }
-
-    if (showHainiaoSheet) {
-        HainiaoSheet(
-            bookmarks = state.hairdryerBookmarks,
-            pendingScannedQr = pendingScannedQr,
-            onDismiss = {
-                pendingScannedQr = null
-                showHainiaoSheet = false
-            },
-            onStartScan = ::startHainiaoScan,
-            onSaveBookmark = { label, payload ->
-                lifeModel.addHairdryerBookmark(label, payload)
-                pendingScannedQr = null
-            },
-            onOpenBookmark = { payload -> IdentityCodeShortcuts.openScannedPaymentOrWeb(context, payload) },
-            onRemoveBookmark = lifeModel::removeHairdryerBookmark,
         )
     }
 
@@ -607,7 +494,7 @@ private fun YixiaoyuanBalanceStrip(
             Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(BrandGreenSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Text("卡", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = BrandGreen)
+            Text("卡", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = BrandInk)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -640,14 +527,14 @@ private fun YixiaoyuanBalanceStrip(
             Text(
                 if (busy) "刷新中" else "刷新",
                 fontSize = 12.sp,
-                color = BrandGreen,
+                color = BrandInk,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clickable(enabled = !busy, onClick = onRefresh)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
             )
         } else if (!yxy.isLowBalance) {
-            Text("配置 ›", fontSize = 12.sp, color = BrandGreen, fontWeight = FontWeight.Medium)
+            Text("配置 ›", fontSize = 12.sp, color = BrandInk, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -657,12 +544,21 @@ private fun ParcelCard(
     pending: List<ParcelItem>,
     listenerEnabled: Boolean,
     onMarkPicked: (String) -> Unit,
+    onMarkStationPicked: (String) -> Unit,
+    onMarkAllPicked: () -> Unit,
+    onCopyCode: (String) -> Unit,
     onOpenTaobaoCode: () -> Unit,
+    onOpenCainiaoCode: () -> Unit,
     onOpenPddCode: () -> Unit,
+    onQuickPaste: () -> Unit,
     onAddManual: () -> Unit,
     onScanSms: () -> Unit,
     onOpenRules: () -> Unit,
 ) {
+    var expandedAll by rememberSaveable { mutableStateOf(false) }
+    val visiblePending = if (expandedAll || pending.size <= 6) pending else pending.take(6)
+    val grouped = visiblePending.groupBy { it.station.ifBlank { "校园驿站" } }
+
     LifeCardContainer {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -683,52 +579,118 @@ private fun ParcelCard(
                 color = InkDark,
                 modifier = Modifier.weight(1f),
             )
+            if (pending.isNotEmpty()) {
+                Text(
+                    "全部已取",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BrandInk,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(BrandGreenSoft)
+                        .clickable(onClick = onMarkAllPicked)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+            }
             IconButton(onClick = onOpenRules, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Outlined.Settings, "取件码规则", tint = if (listenerEnabled) BrandGreen else InkGray, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.Settings, "取件码规则", tint = if (listenerEnabled) BrandInk else InkGray, modifier = Modifier.size(16.dp))
             }
         }
 
         if (pending.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            pending.take(5).forEach { parcel ->
+            grouped.forEach { (station, items) ->
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 3.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(softSurface())
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(top = 4.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Text(
+                        "$station · ${items.size} 件",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkMid,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (items.size > 1) {
                         Text(
-                            parcel.code,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace,
-                            color = InkDark,
+                            "本驿站全取",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BrandInk,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onMarkStationPicked(station) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
-                        Text(
-                            listOf(parcel.station, parcel.carrier).filter { it.isNotBlank() }.joinToString(" · "),
-                            fontSize = 11.sp,
-                            color = InkMid,
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(BrandGreen)
-                            .clickable { onMarkPicked(parcel.id) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text("已取", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
                 }
+                items.forEach { parcel ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(softSurface())
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clickable { onCopyCode(parcel.code) },
+                        ) {
+                            Text(
+                                parcel.code,
+                                fontSize = 20.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 1.sp,
+                                color = InkDark,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                listOf(parcel.carrier, parcelRelativeTime(parcel.receivedAt))
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · "),
+                                fontSize = 11.sp,
+                                color = InkMid,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(BrandGreen)
+                                .clickable { onMarkPicked(parcel.id) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text("已取", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                }
+            }
+            if (pending.size > 6) {
+                Text(
+                    if (expandedAll) "收起部分包裹" else "展开全部 ${pending.size} 件包裹",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BrandInk,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { expandedAll = !expandedAll }
+                        .padding(vertical = 6.dp),
+                )
             }
         } else {
             Spacer(Modifier.height(6.dp))
             Text(
-                if (listenerEnabled) "通知监听已开启，新取件码到达时自动收录" else "点右上角齿轮开启通知自动识别，或使用下方身份码/短信扫描",
+                if (listenerEnabled) "通知监听已开启，新取件码到达时自动收录；也可点下方一键识别剪贴板"
+                else "点右上角齿轮开启通知自动识别，或使用下方身份码 / 剪贴板 / 短信扫描",
                 fontSize = 11.sp,
                 color = InkGray,
             )
@@ -737,10 +699,26 @@ private fun ParcelCard(
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             QuickPillButton("淘宝身份码", Modifier.weight(1f), onClick = onOpenTaobaoCode)
+            QuickPillButton("菜鸟码", Modifier.weight(1f), onClick = onOpenCainiaoCode)
             QuickPillButton("拼多多码", Modifier.weight(1f), onClick = onOpenPddCode)
-            QuickPillButton("粘贴/录入", Modifier.weight(1f), onClick = onAddManual)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            QuickPillButton("剪贴板识别", Modifier.weight(1f), onClick = onQuickPaste)
+            QuickPillButton("手动录入", Modifier.weight(1f), onClick = onAddManual)
             QuickPillButton("扫短信", Modifier.weight(1f), onClick = onScanSms)
         }
+    }
+}
+
+private fun parcelRelativeTime(ts: Long): String {
+    if (ts <= 0L) return ""
+    val diffMin = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
+    return when {
+        diffMin < 2L -> "刚刚"
+        diffMin < 60L -> "${diffMin}分钟前"
+        diffMin < 24 * 60L -> "${diffMin / 60L}小时前"
+        else -> "${diffMin / (24 * 60L)}天前"
     }
 }
 
@@ -840,7 +818,7 @@ private fun WaterTile(
                             (if (IsDark) Color(0xFF7DD3FC) else Color(0xFF0E6A8F))
                         isHot -> (if (IsDark) Color(0x28F97316) else Color(0xFFFEECE6)) to
                             (if (IsDark) Color(0xFFFDBA74) else Color(0xFFC2410C))
-                        else -> BrandGreenSoft to BrandGreen
+                        else -> BrandGreenSoft to BrandInk
                     }
                     Box(
                         (if (useScroll) Modifier else Modifier.weight(1f))
@@ -916,7 +894,7 @@ private fun ShowerCodeTile(
                 if (canFetch) "设置" else "去登录",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (canFetch) InkMid else BrandGreen,
+                color = if (canFetch) InkMid else BrandInk,
                 modifier = Modifier.clickable(onClick = onConfigure).padding(2.dp),
             )
         }
@@ -937,7 +915,7 @@ private fun ShowerCodeTile(
                 fontSize = if (formatted.isNotBlank()) 16.sp else 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = if (formatted.isNotBlank()) FontFamily.Monospace else FontFamily.Default,
-                color = BrandGreen,
+                color = BrandInk,
                 maxLines = 1,
             )
         }
@@ -947,7 +925,7 @@ private fun ShowerCodeTile(
             ?: "8 位用水码 · 水控机直接输入"
         val hintColor = when {
             feedbackError -> Color(0xFFD64541)
-            !feedback.isNullOrBlank() -> BrandGreen
+            !feedback.isNullOrBlank() -> BrandInk
             else -> InkGray
         }
         Text(
@@ -976,7 +954,7 @@ private fun ShowerCodeTile(
                             if (busy) "刷新中" else "换新码",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = BrandGreen,
+                            color = BrandInk,
                             maxLines = 1,
                         )
                     }
@@ -1017,114 +995,6 @@ private fun ShowerCodeTile(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HairdryerTile(
-    bookmarkCount: Int,
-    ujingStoreName: String?,
-    onOpenUjing: () -> Unit,
-    onOpenHainiao: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(CardWhite)
-            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
-            .padding(13.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column {
-            Text("吹风机", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkDark)
-            val subtitle = when {
-                !ujingStoreName.isNullOrBlank() -> "U净 · $ujingStoreName"
-                bookmarkCount > 0 -> "宿舍 U净 · 海鸟已存 $bookmarkCount 码"
-                else -> "宿舍 U净 · 浴室海鸟"
-            }
-            Text(
-                subtitle,
-                fontSize = 11.sp,
-                color = InkGray,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (IsDark) Color(0x2E8B5CF6) else Color(0xFFF1ECFB))
-                    .clickable(onClick = onOpenUjing)
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "U 净",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (IsDark) Color(0xFFC4B5FD) else Color(0xFF5B3FA8),
-                )
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(softSurface())
-                    .clickable(onClick = onOpenHainiao)
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("海鸟扫码", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LaundryTile(
-    onOpenLezai: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(CardWhite)
-            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
-            .padding(13.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-            Column {
-                Text("洗衣机", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkDark)
-                Text("乐仔生活", fontSize = 11.sp, color = InkGray)
-            }
-            Text(
-                "快捷",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = InkMid,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(softSurface())
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(softSurface())
-                .clickable(onClick = onOpenLezai)
-                .padding(vertical = 9.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("打开乐仔生活 →", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
         }
     }
 }
@@ -1193,7 +1063,7 @@ private fun PortalConfigDialog(
                         null -> "当前状态：未探测"
                     },
                     fontSize = 12.sp,
-                    color = BrandGreen,
+                    color = BrandInk,
                 )
                 OutlinedTextField(url, { url = it }, label = { Text("认证页 URL（可选，探测可自动识别）") }, singleLine = true)
                 OutlinedTextField(account, { account = it }, label = { Text("校园网账号") }, singleLine = true)
@@ -1350,7 +1220,7 @@ private fun YixiaoyuanConfigDialog(
                                 "密码直连登录",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (pwdActive) Color.White else BrandGreen,
+                                color = if (pwdActive) Color.White else BrandInk,
                             )
                         }
                         Box(
@@ -1366,7 +1236,7 @@ private fun YixiaoyuanConfigDialog(
                                 "短信验证码",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (useSmsLogin) Color.White else BrandGreen,
+                                color = if (useSmsLogin) Color.White else BrandInk,
                             )
                         }
                     }
@@ -1451,7 +1321,7 @@ private fun YixiaoyuanConfigDialog(
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
-                        color = BrandGreen,
+                        color = BrandInk,
                     )
                 }
                 val canFetchCode = signedIn || state.hasCredential || shiro.isNotBlank()
@@ -1466,7 +1336,7 @@ private fun YixiaoyuanConfigDialog(
                             enabled = !busy,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(if (busy) "刷新中…" else "刷新状态", color = BrandGreen, fontWeight = FontWeight.Medium)
+                            Text(if (busy) "刷新中…" else "刷新状态", color = BrandInk, fontWeight = FontWeight.Medium)
                         }
                         OutlinedButton(
                             onClick = onGenerateWaterCode,
@@ -1558,7 +1428,7 @@ private fun YixiaoyuanConfigDialog(
                     Text(
                         msg,
                         fontSize = 11.sp,
-                        color = if (statusError) Color(0xFFD64541) else BrandGreen,
+                        color = if (statusError) Color(0xFFD64541) else BrandInk,
                     )
                 }
             }
@@ -1645,7 +1515,7 @@ private fun ParcelRulesDialog(
                     Text(
                         if (listenerEnabled) "通知栏监听：已授权" else "通知栏监听：未开启",
                         fontSize = 12.sp,
-                        color = if (listenerEnabled) BrandGreen else InkMid,
+                        color = if (listenerEnabled) BrandInk else InkMid,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = onOpenNotificationSettings) { Text("去系统设置") }
@@ -1678,309 +1548,6 @@ private fun ParcelRulesDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UjingSheet(
-    state: LifeUiState,
-    smsCooldown: Int,
-    onDismiss: () -> Unit,
-    onSendCaptcha: (String) -> Unit,
-    onLogin: (String, String) -> Unit,
-    onSaveJwt: (String) -> Unit,
-    onLogout: () -> Unit,
-    onKeywordChange: (String) -> Unit,
-    onSearchStores: () -> Unit,
-    onSelectStore: (com.hmu.muye.data.ujing.UjingStoreSummary) -> Unit,
-    onRefreshStore: () -> Unit,
-    onScanQr: () -> Unit,
-    onOpenWeChat: () -> Unit,
-) {
-    var phone by rememberSaveable(state.yixiaoyuanMobile) { mutableStateOf(state.yixiaoyuanMobile) }
-    var smsCode by rememberSaveable { mutableStateOf("") }
-    var pastedJwt by rememberSaveable { mutableStateOf("") }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetColor,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("宿舍吹风机 · U 净", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = InkDark)
-            if (state.ujingConfigured) {
-                ServiceMessage(state.ujingMessage, state.ujingError)
-            }
-
-            if (!state.ujingConfigured) {
-                Text(
-                    "输入手机号与短信验证码登录；若「发送验证码」被 U 净安全校验拦截，可先在微信「U 净」小程序发送短信后再填入验证码直接登录（或粘贴 JWT）。",
-                    fontSize = 12.sp,
-                    color = InkMid,
-                )
-                OutlinedTextField(
-                    phone,
-                    { phone = it.filter(Char::isDigit).take(11) },
-                    label = { Text("U 净绑定手机号") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        smsCode,
-                        { smsCode = it.filter(Char::isDigit).take(8) },
-                        label = { Text("短信验证码") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedButton(
-                        enabled = !state.ujingBusy && smsCooldown == 0,
-                        onClick = { onSendCaptcha(phone) },
-                    ) {
-                        Text(
-                            when {
-                                state.ujingBusy -> "发送中…"
-                                smsCooldown > 0 -> "${smsCooldown}s"
-                                else -> "发送验证码"
-                            },
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-                ServiceMessage(state.ujingMessage, state.ujingError)
-                Button(
-                    onClick = { onLogin(phone, smsCode) },
-                    enabled = !state.ujingBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = Color.White),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (state.ujingBusy) "登录中…" else "登录 U 净", fontWeight = FontWeight.SemiBold) }
-
-                HorizontalDivider(color = Hairline)
-                Text("已有抓包 JWT 也可直接粘贴：", fontSize = 11.sp, color = InkGray)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        pastedJwt,
-                        { pastedJwt = it },
-                        label = { Text("U 净 JWT Token") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedButton(
-                        enabled = pastedJwt.isNotBlank() && !state.ujingBusy,
-                        onClick = {
-                            onSaveJwt(pastedJwt)
-                            pastedJwt = ""
-                        },
-                    ) { Text("保存") }
-                }
-                OutlinedButton(onClick = onOpenWeChat, modifier = Modifier.fillMaxWidth()) {
-                    Text("去微信打开 U 净小程序")
-                }
-            } else {
-                OutlinedTextField(
-                    value = state.ujingKeyword,
-                    onValueChange = onKeywordChange,
-                    label = { Text("门店关键词（如 河南牧业 / 龙子湖，留空查2km附近）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onSearchStores,
-                        enabled = !state.ujingBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text(if (state.ujingBusy) "查询中…" else "查找龙子湖附近门店", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                    OutlinedButton(
-                        onClick = onScanQr,
-                        enabled = !state.ujingBusy,
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(Icons.Outlined.QrCodeScanner, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("扫机身码", fontSize = 12.sp)
-                    }
-                }
-
-                state.ujingScannedDevice?.let { dev ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(BrandGreenSoft)
-                            .padding(12.dp),
-                    ) {
-                        Text(
-                            "${dev.name}${if (dev.typeName.isNotBlank()) " · ${dev.typeName}" else ""}",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = InkDark,
-                        )
-                        Text("状态：${dev.statusText}", fontSize = 12.sp, color = BrandGreen, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                if (state.ujingStores.isNotEmpty()) {
-                    Text("选择门店（查看设备空闲）：", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkGray)
-                    state.ujingStores.take(10).forEach { store ->
-                        val selected = state.ujingSelectedStore?.id == store.id
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) BrandGreenSoft else CardWhite)
-                                .border(1.dp, if (selected) BrandGreen else Hairline, RoundedCornerShape(12.dp))
-                                .clickable { onSelectStore(store) }
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(store.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
-                            if (store.address.isNotBlank()) {
-                                Text(store.address, fontSize = 11.sp, color = InkGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            if (store.categories.isNotEmpty()) {
-                                val summary = store.categories.joinToString(" · ") { c ->
-                                    "${c.label} 空闲 ${c.available}/${c.total}"
-                                }
-                                Text(summary, fontSize = 11.sp, color = BrandGreen, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                }
-
-                state.ujingSelectedStore?.let { store ->
-                    HorizontalDivider(color = Hairline)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("当前门店：${store.name}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
-                            if (state.ujingDevices.isEmpty()) {
-                                Text("点击刷新或扫码查看具体机器状态", fontSize = 11.sp, color = InkGray)
-                            }
-                        }
-                        TextButton(onClick = onRefreshStore, enabled = !state.ujingBusy) {
-                            Text("刷新状态", color = BrandGreen, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    state.ujingDevices.take(20).forEach { dev ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(CardWhite)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(dev.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = InkDark)
-                                if (dev.typeName.isNotBlank()) {
-                                    Text(dev.typeName, fontSize = 10.sp, color = InkGray)
-                                }
-                            }
-                            Text(
-                                dev.statusText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (dev.available) BrandGreen else InkMid,
-                            )
-                        }
-                    }
-                }
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onOpenWeChat) { Text("去微信 U 净", color = InkMid) }
-                    TextButton(onClick = onLogout) { Text("退出 U 净账号", color = Color(0xFFD64541)) }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HainiaoSheet(
-    bookmarks: List<com.hmu.muye.data.campus.HairdryerBookmark>,
-    pendingScannedQr: String?,
-    onDismiss: () -> Unit,
-    onStartScan: () -> Unit,
-    onSaveBookmark: (String, String) -> Unit,
-    onOpenBookmark: (String) -> Unit,
-    onRemoveBookmark: (String) -> Unit,
-) {
-    var label by rememberSaveable { mutableStateOf("浴室常用吹风机") }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetColor,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("浴室吹风机 · 合肥海鸟", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = InkDark)
-            Text("扫一次机身上的海鸟支付码即可收藏为常用按钮，下次不用切微信找扫一扫。", fontSize = 12.sp, color = InkGray)
-            Button(
-                onClick = onStartScan,
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = Color.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Outlined.QrCodeScanner, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("扫描海鸟二维码并拉起支付")
-            }
-            if (!pendingScannedQr.isNullOrBlank()) {
-                OutlinedTextField(label, { label = it }, label = { Text("给刚扫到的吹风机起个名字") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(
-                    onClick = { onSaveBookmark(label, pendingScannedQr) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("收藏此吹风机码") }
-            }
-            if (bookmarks.isNotEmpty()) {
-                HorizontalDivider(color = Hairline)
-                Text("已收藏吹风机", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkGray)
-                bookmarks.forEach { bm ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(CardWhite)
-                            .clickable { onOpenBookmark(bm.qrPayload) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(bm.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
-                            Text(bm.qrPayload, fontSize = 10.sp, color = InkGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text("直达 ›", fontSize = 12.sp, color = BrandGreen, fontWeight = FontWeight.SemiBold)
-                        IconButton(onClick = { onRemoveBookmark(bm.id) }) {
-                            Icon(Icons.Outlined.DeleteOutline, "删除", tint = InkGray, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -2053,7 +1620,7 @@ private fun ShortcutsSheet(
                         Text(portal.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
                         Text(portal.subtitle, fontSize = 11.sp, color = InkGray)
                     }
-                    Text("打开 →", fontSize = 12.sp, color = BrandGreen)
+                    Text("打开 →", fontSize = 12.sp, color = BrandInk)
                 }
             }
             HorizontalDivider(color = Hairline)

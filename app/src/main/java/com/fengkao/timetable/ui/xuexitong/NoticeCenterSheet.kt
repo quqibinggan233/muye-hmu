@@ -68,29 +68,23 @@ import com.fengkao.timetable.data.xuexitong.TaskKind
 import com.fengkao.timetable.ui.glass.liquidPress
 import com.fengkao.timetable.data.xuexitong.TaskStatus
 import com.fengkao.timetable.data.xuexitong.XuexitongNotice
+import com.fengkao.timetable.data.xuexitong.isVisibleRawNotice
 import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandGreenSoft
+import com.fengkao.timetable.ui.theme.BrandInk
 
 private enum class NoticeFilter(val label: String) {
     ALL("全部"),
     UNREAD("未读"),
-    HOMEWORK("作业/测验"),
-    EVALUATION("教学评价"),
-    SIGNIN("签到"),
     ANNOUNCEMENT("课程公告"),
     ARCHIVED("归档"),
 }
 
-private enum class TodoFilter(val label: String) {
-    ALL("全部"),
-    STUDY("作业/考试"),
-    EVALUATION("教学评价"),
-    DONE("已完成"),
-}
-
 private enum class SheetTab(val label: String) {
     TODO("待办"),
+    EVAL("评价"),
     RAW("通知"),
-    CHANGE("课表异动"),
+    CHANGE("异动"),
 }
 
 /** 关键字匹配：课程名、标题、正文、发送者、附件名任一命中即可（不区分大小写）。 */
@@ -149,6 +143,7 @@ fun NoticeCenterSheet(
     busy: Boolean,
     courses: List<CourseBlock>,
     now: Long,
+    evalComment: String = "好",
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
     onMarkAllRead: () -> Unit,
@@ -161,6 +156,8 @@ fun NoticeCenterSheet(
     onOpenChaoxing: (XuexitongLaunchTarget) -> Unit,
     onOpenUrl: (title: String, url: String) -> Unit,
     onApplyChange: (ScheduleChange) -> Unit,
+    onEvalCommentChange: (String) -> Unit = {},
+    onStartAutoEval: (List<TaskItem>) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -194,6 +191,7 @@ fun NoticeCenterSheet(
             busy = busy,
             courses = courses,
             now = now,
+            evalComment = evalComment,
             embedded = false,
             contentBottomPadding = 24.dp,
             modifier = Modifier.fillMaxWidth().fillMaxHeight(0.84f),
@@ -208,6 +206,8 @@ fun NoticeCenterSheet(
             onOpenChaoxing = onOpenChaoxing,
             onOpenUrl = onOpenUrl,
             onApplyChange = onApplyChange,
+            onEvalCommentChange = onEvalCommentChange,
+            onStartAutoEval = onStartAutoEval,
         )
     }
 }
@@ -232,6 +232,7 @@ fun NoticeCenterPanel(
     busy: Boolean,
     courses: List<CourseBlock>,
     now: Long,
+    evalComment: String = "好",
     embedded: Boolean = false,
     contentBottomPadding: Dp = 24.dp,
     modifier: Modifier = Modifier,
@@ -246,9 +247,11 @@ fun NoticeCenterPanel(
     onOpenChaoxing: (XuexitongLaunchTarget) -> Unit,
     onOpenUrl: (title: String, url: String) -> Unit,
     onApplyChange: (ScheduleChange) -> Unit,
+    onEvalCommentChange: (String) -> Unit = {},
+    onStartAutoEval: (List<TaskItem>) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(SheetTab.TODO) }
-    var todoFilter by rememberSaveable { mutableStateOf(TodoFilter.ALL) }
+    var showDoneEvals by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(NoticeFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -263,8 +266,14 @@ fun NoticeCenterPanel(
     val activeNotices = remember(notices, archivedIds) {
         notices.filter { it.id !in archivedIds }
     }
+    val recentRawNotices = remember(notices, archivedIds, now) {
+        notices.filter { isVisibleRawNotice(it, archivedIds = archivedIds, nowMillis = now) }
+    }
+    val visibleUnreadCount = remember(recentRawNotices, locallyReadIds) {
+        recentRawNotices.count { it.serverUnread && it.id !in locallyReadIds }
+    }
     val archivedNotices = remember(notices, archivedIds) {
-        notices.filter { it.id in archivedIds }
+        notices.filter { it.id in archivedIds && !it.id.startsWith("cw:") }
     }
 
     val tasks = remember(activeNotices, now) { NoticeExtract.buildTasks(activeNotices, now) }
@@ -272,30 +281,26 @@ fun NoticeCenterPanel(
     val matchedTasks = remember(tasks, keyword) {
         if (keyword.isEmpty()) tasks else tasks.filter { it.matches(keyword) }
     }
-    val openTasks = remember(matchedTasks, doneTaskKeys) {
-        matchedTasks.filter { it.key !in doneTaskKeys }
+    val studyTasksAll = remember(matchedTasks) { matchedTasks.filter { it.kind != TaskKind.EVALUATION } }
+    val openStudyTasks = remember(studyTasksAll, doneTaskKeys) {
+        studyTasksAll.filter { it.key !in doneTaskKeys && it.status != TaskStatus.CLOSED }
     }
-    val studyTasks = remember(openTasks) {
-        openTasks.filter { it.kind != TaskKind.EVALUATION }
+    val evalTasksAll = remember(matchedTasks) { matchedTasks.filter { it.kind == TaskKind.EVALUATION } }
+    val pendingEvalTasks = remember(evalTasksAll, doneTaskKeys) {
+        evalTasksAll.filter { it.key !in doneTaskKeys && it.status != TaskStatus.CLOSED }
     }
-    val evalTasks = remember(openTasks) {
-        openTasks.filter { it.kind == TaskKind.EVALUATION }
-    }
-    val doneTasks = remember(matchedTasks, doneTaskKeys) {
-        matchedTasks.filter { it.key in doneTaskKeys }
+    val finishedEvalTasks = remember(evalTasksAll, doneTaskKeys) {
+        evalTasksAll.filter { it.key in doneTaskKeys || it.status == TaskStatus.CLOSED }
     }
     val visibleChanges = remember(changes, keyword) {
         if (keyword.isEmpty()) changes else changes.filter { it.matches(keyword) }
     }
 
-    val filtered = remember(activeNotices, archivedNotices, filter, locallyReadIds, keyword) {
+    val filtered = remember(recentRawNotices, archivedNotices, filter, locallyReadIds, keyword) {
         val byCategory = when (filter) {
-            NoticeFilter.ALL -> activeNotices
-            NoticeFilter.UNREAD -> activeNotices.filter { it.serverUnread && it.id !in locallyReadIds }
-            NoticeFilter.HOMEWORK -> activeNotices.filter { it.category == NoticeCategory.HOMEWORK }
-            NoticeFilter.EVALUATION -> activeNotices.filter { it.category == NoticeCategory.EVALUATION }
-            NoticeFilter.SIGNIN -> activeNotices.filter { it.category == NoticeCategory.SIGNIN }
-            NoticeFilter.ANNOUNCEMENT -> activeNotices.filter { it.category == NoticeCategory.ANNOUNCEMENT }
+            NoticeFilter.ALL -> recentRawNotices
+            NoticeFilter.UNREAD -> recentRawNotices.filter { it.serverUnread && it.id !in locallyReadIds }
+            NoticeFilter.ANNOUNCEMENT -> recentRawNotices.filter { it.category == NoticeCategory.ANNOUNCEMENT }
             NoticeFilter.ARCHIVED -> archivedNotices
         }
         if (keyword.isEmpty()) byCategory else byCategory.filter { it.matches(keyword) }
@@ -325,7 +330,7 @@ fun NoticeCenterPanel(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (unreadCount > 0) {
+                if (visibleUnreadCount > 0) {
                     Box(
                         Modifier
                             .size(18.dp)
@@ -334,7 +339,7 @@ fun NoticeCenterPanel(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "$unreadCount",
+                            "$visibleUnreadCount",
                             color = Color.White,
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
@@ -374,7 +379,7 @@ fun NoticeCenterPanel(
             val statusSummary = buildString {
                 append("待办 ").append(studyTodoCount)
                 if (evalTodoCount > 0) append(" · 评价 ").append(evalTodoCount)
-                append(" · 未读 ").append(unreadCount)
+                append(" · 未读 ").append(visibleUnreadCount)
             }
             Row(
                 Modifier
@@ -391,7 +396,7 @@ fun NoticeCenterPanel(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (unreadCount > 0) {
+                if (visibleUnreadCount > 0) {
                     NoticeChipButton(label = "全部已读", onClick = onMarkAllRead)
                 }
                 Row(
@@ -412,7 +417,7 @@ fun NoticeCenterPanel(
                     Icon(
                         Icons.Outlined.Refresh,
                         "刷新通知",
-                        tint = BrandGreen,
+                        tint = BrandInk,
                         modifier = Modifier.size(14.dp),
                     )
                 }
@@ -481,7 +486,8 @@ fun NoticeCenterPanel(
             SheetTab.entries.forEach { item ->
                 val selected = tab == item
                 val count = when (item) {
-                    SheetTab.TODO -> openTasks.count { it.status != TaskStatus.CLOSED }
+                    SheetTab.TODO -> openStudyTasks.size
+                    SheetTab.EVAL -> pendingEvalTasks.size
                     SheetTab.RAW -> filtered.size
                     SheetTab.CHANGE -> visibleChanges.size
                 }
@@ -508,42 +514,6 @@ fun NoticeCenterPanel(
             }
         }
 
-        if (tab == SheetTab.TODO && loggedIn && (evalTasks.isNotEmpty() || doneTasks.isNotEmpty())) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPad),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                FilterPill(
-                    label = "全部",
-                    selected = todoFilter == TodoFilter.ALL,
-                    onClick = { todoFilter = TodoFilter.ALL },
-                )
-                FilterPill(
-                    label = if (studyTasks.isNotEmpty()) "作业/考试 ${studyTasks.size}" else "作业/考试",
-                    selected = todoFilter == TodoFilter.STUDY,
-                    onClick = { todoFilter = TodoFilter.STUDY },
-                )
-                if (evalTasks.isNotEmpty()) {
-                    FilterPill(
-                        label = "教学评价 ${evalTasks.size}",
-                        selected = todoFilter == TodoFilter.EVALUATION,
-                        onClick = { todoFilter = TodoFilter.EVALUATION },
-                    )
-                }
-                if (doneTasks.isNotEmpty()) {
-                    FilterPill(
-                        label = "已完成 ${doneTasks.size}",
-                        selected = todoFilter == TodoFilter.DONE,
-                        onClick = { todoFilter = TodoFilter.DONE },
-                    )
-                }
-            }
-        }
-
         if (tab == SheetTab.RAW) {
             Spacer(Modifier.height(8.dp))
             Row(
@@ -555,7 +525,7 @@ fun NoticeCenterPanel(
             ) {
                 NoticeFilter.entries.forEach { item ->
                     FilterPill(
-                        label = if (item == NoticeFilter.UNREAD) "未读 $unreadCount" else item.label,
+                        label = if (item == NoticeFilter.UNREAD && visibleUnreadCount > 0) "未读 $visibleUnreadCount" else item.label,
                         selected = filter == item,
                         onClick = { filter = item },
                     )
@@ -569,20 +539,14 @@ fun NoticeCenterPanel(
             !loggedIn -> Box(Modifier.fillMaxWidth().weight(1f)) { ConnectState(onConnect = onConnect) }
 
             tab == SheetTab.TODO -> {
-                val showEmpty = when (todoFilter) {
-                    TodoFilter.ALL -> matchedTasks.isEmpty()
-                    TodoFilter.STUDY -> studyTasks.isEmpty()
-                    TodoFilter.EVALUATION -> evalTasks.isEmpty()
-                    TodoFilter.DONE -> doneTasks.isEmpty()
-                }
-                if (showEmpty) {
+                if (openStudyTasks.isEmpty()) {
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         EmptyState(
-                            text = if (keyword.isNotEmpty()) "没有匹配「$keyword」的待办" else "暂无待办事项",
+                            text = if (keyword.isNotEmpty()) "没有匹配「$keyword」的未提交作业" else "暂无未提交作业",
                             hint = if (keyword.isNotEmpty()) {
                                 "换个关键字，或点搜索框右侧 × 清空"
                             } else {
-                                "学习通有新作业、测验或教学评价时会自动汇总到这里"
+                                "已同步学习通「我的作业」，当前无未提交项"
                             },
                         )
                     }
@@ -595,87 +559,126 @@ fun NoticeCenterPanel(
                         if (sessionExpired) {
                             item { SessionExpiredBanner(onConnect = onConnect) }
                         }
-                        if ((todoFilter == TodoFilter.ALL || todoFilter == TodoFilter.STUDY) && studyTasks.isNotEmpty()) {
-                            if (todoFilter == TodoFilter.ALL && evalTasks.isNotEmpty()) {
-                                item(key = "hdr-study") { SectionGroupHeader("作业与测验", studyTasks.size) }
-                            }
-                            items(studyTasks, key = { it.key }) { task ->
-                                val targetUrl = task.latest.attachmentUrl.ifBlank { XuexitongLauncher.WEB_NOTICE }
-                                val pageTitle = task.title.ifBlank { "任务详情" }
-                                TaskCard(
-                                    task = task,
-                                    courses = courses,
-                                    now = now,
-                                    done = false,
-                                    onOpenChaoxing = {
-                                        onOpenChaoxing(
-                                            XuexitongLaunchTarget.fromNotice(task.latest, titleOverride = pageTitle)
+                        items(openStudyTasks, key = { it.key }) { task ->
+                            val targetUrl = task.latest.attachmentUrl.ifBlank { XuexitongLauncher.WEB_NOTICE }
+                            val pageTitle = task.title.ifBlank { "任务详情" }
+                            TaskCard(
+                                task = task,
+                                courses = courses,
+                                now = now,
+                                done = false,
+                                onOpenChaoxing = {
+                                    onOpenChaoxing(
+                                        XuexitongLaunchTarget.fromNotice(
+                                            task.latest,
+                                            titleOverride = pageTitle,
+                                            preferNativeNotice = false,
                                         )
-                                    },
-                                    onToggleDone = { onTaskDone(task.key, true) },
-                                    onClick = { selectedTask = task },
-                                    onOpenTarget = if (task.latest.attachmentUrl.isNotBlank()) {
-                                        { onOpenUrl(pageTitle, targetUrl) }
-                                    } else null,
-                                )
-                            }
+                                    )
+                                },
+                                onToggleDone = { onTaskDone(task.key, true) },
+                                onClick = { selectedTask = task },
+                                onOpenTarget = if (task.latest.attachmentUrl.isNotBlank()) {
+                                    { onOpenUrl(pageTitle, targetUrl) }
+                                } else null,
+                            )
                         }
-                        if ((todoFilter == TodoFilter.ALL || todoFilter == TodoFilter.EVALUATION) && evalTasks.isNotEmpty()) {
-                            if (todoFilter == TodoFilter.ALL) {
-                                item(key = "hdr-eval") { SectionGroupHeader("课堂教学评价", evalTasks.size) }
-                            }
-                            items(evalTasks, key = { it.key }) { task ->
-                                val targetUrl = task.latest.attachmentUrl.ifBlank { XuexitongLauncher.WEB_NOTICE }
-                                val displayTitle = NoticeFormat.shortCourse(task.courseName).ifBlank { task.title }
-                                TaskCard(
-                                    task = task,
-                                    courses = courses,
-                                    now = now,
-                                    done = false,
-                                    onOpenChaoxing = {
-                                        onOpenChaoxing(
-                                            XuexitongLaunchTarget.fromNotice(task.latest, titleOverride = displayTitle)
+                        item {
+                            SheetFooter("仅显示未提交作业；「去学习通 ↗」直接进学习通页面")
+                        }
+                    }
+                }
+            }
+
+            tab == SheetTab.EVAL -> {
+                if (evalTasksAll.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        EmptyState(
+                            text = if (keyword.isNotEmpty()) "没有匹配「$keyword」的教学评价" else "暂无课堂教学评价",
+                            hint = "收到课程评价表通知后，可在此一键满星完成",
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, bottom = contentBottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (sessionExpired) {
+                            item { SessionExpiredBanner(onConnect = onConnect) }
+                        }
+                        item(key = "eval-batch-card") {
+                            EvalBatchCard(
+                                pendingCount = pendingEvalTasks.size,
+                                commentText = evalComment,
+                                onCommentChange = onEvalCommentChange,
+                                onBatchRun = { onStartAutoEval(pendingEvalTasks) },
+                            )
+                        }
+                        items(pendingEvalTasks, key = { it.key }) { task ->
+                            val displayTitle = NoticeFormat.shortCourse(task.courseName).ifBlank { task.title }
+                            EvalTaskCard(
+                                task = task,
+                                now = now,
+                                done = false,
+                                onAutoEval = { onStartAutoEval(listOf(task)) },
+                                onOpenChaoxing = {
+                                    onOpenChaoxing(
+                                        XuexitongLaunchTarget.fromNotice(
+                                            task.latest,
+                                            titleOverride = displayTitle,
+                                            preferNativeNotice = false,
                                         )
-                                    },
-                                    onToggleDone = { onTaskDone(task.key, true) },
-                                    onClick = { selectedTask = task },
-                                    onOpenTarget = if (task.latest.attachmentUrl.isNotBlank()) {
-                                        { onOpenUrl(displayTitle, targetUrl) }
-                                    } else null,
-                                )
-                            }
+                                    )
+                                },
+                                onToggleDone = { onTaskDone(task.key, true) },
+                                onClick = { selectedTask = task },
+                            )
                         }
-                        if ((todoFilter == TodoFilter.ALL || todoFilter == TodoFilter.DONE) && doneTasks.isNotEmpty()) {
-                            if (todoFilter == TodoFilter.ALL) {
-                                item(key = "hdr-done") { SectionGroupHeader("已完成", doneTasks.size) }
-                            }
-                            items(doneTasks, key = { it.key }) { task ->
-                                val targetUrl = task.latest.attachmentUrl.ifBlank { XuexitongLauncher.WEB_NOTICE }
-                                val pageTitle = if (task.kind == TaskKind.EVALUATION) {
-                                    NoticeFormat.shortCourse(task.courseName).ifBlank { task.title }
-                                } else {
-                                    task.title.ifBlank { "任务详情" }
+                        if (finishedEvalTasks.isNotEmpty()) {
+                            item(key = "hdr-eval-done") {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .liquidPress { showDoneEvals = !showDoneEvals }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (showDoneEvals) "▾ 已完成 / 已截止 (${finishedEvalTasks.size})" else "▸ 已完成 / 已截止 (${finishedEvalTasks.size})",
+                                        color = NoticeMeta,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                 }
-                                TaskCard(
-                                    task = task,
-                                    courses = courses,
-                                    now = now,
-                                    done = true,
-                                    onOpenChaoxing = {
-                                        onOpenChaoxing(
-                                            XuexitongLaunchTarget.fromNotice(task.latest, titleOverride = pageTitle)
-                                        )
-                                    },
-                                    onToggleDone = { onTaskDone(task.key, false) },
-                                    onClick = { selectedTask = task },
-                                    onOpenTarget = if (task.latest.attachmentUrl.isNotBlank()) {
-                                        { onOpenUrl(pageTitle, targetUrl) }
-                                    } else null,
-                                )
+                            }
+                            if (showDoneEvals) {
+                                items(finishedEvalTasks, key = { it.key }) { task ->
+                                    val displayTitle = NoticeFormat.shortCourse(task.courseName).ifBlank { task.title }
+                                    val done = task.key in doneTaskKeys
+                                    EvalTaskCard(
+                                        task = task,
+                                        now = now,
+                                        done = done,
+                                        onAutoEval = { onStartAutoEval(listOf(task)) },
+                                        onOpenChaoxing = {
+                                            onOpenChaoxing(
+                                                XuexitongLaunchTarget.fromNotice(
+                                                    task.latest,
+                                                    titleOverride = displayTitle,
+                                                    preferNativeNotice = false,
+                                                )
+                                            )
+                                        },
+                                        onToggleDone = { onTaskDone(task.key, !done) },
+                                        onClick = { selectedTask = task },
+                                    )
+                                }
                             }
                         }
                         item {
-                            SheetFooter("点击卡片看正文，「直达 ↗」在内置带登录态页面打开 · 已合并同一任务的多条提醒")
+                            SheetFooter("自动评价会选满 5 星并填入默认评语（默认“好”），遇登录或验证码会自动暂停交由你确认")
                         }
                     }
                 }
@@ -761,7 +764,15 @@ fun NoticeCenterPanel(
                         onUnarchive = { onUnarchive(notice.id) },
                         onOpenDirect = { onOpenUrl(cleanTitle, targetUrl) },
                         onOpenChaoxing = {
-                            onOpenChaoxing(XuexitongLaunchTarget.fromNotice(notice, titleOverride = cleanTitle))
+                            val isTaskNotice = notice.category == NoticeCategory.HOMEWORK ||
+                                notice.category == NoticeCategory.EVALUATION
+                            onOpenChaoxing(
+                                XuexitongLaunchTarget.fromNotice(
+                                    notice,
+                                    titleOverride = cleanTitle,
+                                    preferNativeNotice = !isTaskNotice,
+                                )
+                            )
                         },
                     )
                 }
@@ -771,7 +782,7 @@ fun NoticeCenterPanel(
                         onClick = onArchiveRead,
                     )
                 }
-                item { SheetFooter("点击展开可直达学习通 App 或内置带登录态页面查看详情 · 已读与归档仅保存在本机") }
+                item { SheetFooter("点卡片在软件内看全文；「去学习通 ↗」直达学习通原生通知或任务页") }
             }
         }
     }
@@ -883,8 +894,8 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) NoticeBlue else NoticeCard)
-            .border(1.dp, if (selected) NoticeBlue else NoticeHairline, shape)
+            .background(if (selected) BrandGreen else NoticeCard)
+            .border(1.dp, if (selected) BrandGreen else NoticeHairline, shape)
             .liquidPress(pressedScale = 0.95f, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
     )
@@ -1025,6 +1036,8 @@ private fun NoticeItemCard(
             }
             Spacer(Modifier.height(10.dp))
             val hasAttachment = notice.attachmentName.isNotBlank()
+            val isTaskNotice = notice.category == NoticeCategory.HOMEWORK || notice.category == NoticeCategory.EVALUATION
+            val canDirectJump = notice.attachmentUrl.isNotBlank() || notice.numericNoticeId != null || !notice.id.startsWith("cw:")
             if (expanded) {
                 if (hasAttachment) {
                     AttachmentLabel(notice, Modifier.fillMaxWidth().padding(bottom = 8.dp))
@@ -1034,21 +1047,7 @@ private fun NoticeItemCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "去学习通",
-                        color = BrandGreen,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(NoticeCapsule)
-                            .liquidPress(pressedScale = 0.94f, onClick = onOpenChaoxing)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                    DirectPageChip(onClick = onOpenDirect)
+                    JumpAppChip(onClick = onOpenChaoxing)
                     NoticeChipButton(
                         label = if (archived) "还原" else "归档",
                         onClick = if (archived) onUnarchive else onArchive,
@@ -1073,8 +1072,8 @@ private fun NoticeItemCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (notice.attachmentUrl.isNotBlank()) {
-                            DirectPageChip(onClick = onOpenDirect)
+                        if (isTaskNotice && canDirectJump) {
+                            JumpAppChip(onClick = onOpenChaoxing)
                         }
                         NoticeChipButton(
                             label = if (archived) "还原" else "归档",
@@ -1108,9 +1107,27 @@ private fun AttachmentLabel(notice: XuexitongNotice, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun DirectPageChip(onClick: () -> Unit) {
+private fun JumpAppChip(onClick: () -> Unit) {
     Text(
-        "打开原页面 ↗",
+        "去学习通 ↗",
+        color = BrandInk,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(BrandGreenSoft)
+            .liquidPress(pressedScale = 0.94f, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun DirectPageChip(label: String = "打开原页面 ↗", onClick: () -> Unit) {
+    Text(
+        label,
         color = NoticeBlue,
         fontSize = 11.sp,
         lineHeight = 15.sp,
@@ -1141,6 +1158,147 @@ private fun NoticeChipButton(label: String, onClick: () -> Unit) {
             .liquidPress(pressedScale = 0.94f, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
+}
+
+@Composable
+private fun EvalBatchCard(
+    pendingCount: Int,
+    commentText: String,
+    onCommentChange: (String) -> Unit,
+    onBatchRun: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(NoticeCard)
+            .border(1.dp, NoticeHairline, RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (pendingCount > 0) "待完成评价 $pendingCount 项" else "暂无待填评价",
+                    color = NoticeInk,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "自动选满 5 星并填写下方默认评语",
+                    color = NoticeMeta,
+                    fontSize = 11.5.sp,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(NoticeCapsule)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text("评语：", color = NoticeMeta, fontSize = 11.5.sp)
+                BasicTextField(
+                    value = commentText,
+                    onValueChange = onCommentChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = NoticeInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                    cursorBrush = SolidColor(NoticeBlue),
+                    modifier = Modifier.widthIn(min = 32.dp, max = 100.dp),
+                )
+            }
+        }
+        Button(
+            onClick = onBatchRun,
+            enabled = pendingCount > 0,
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                if (pendingCount > 0) "一键满星完成全部 ($pendingCount)" else "当前无待办评价",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EvalTaskCard(
+    task: TaskItem,
+    now: Long,
+    done: Boolean,
+    onAutoEval: () -> Unit,
+    onOpenChaoxing: () -> Unit,
+    onToggleDone: () -> Unit,
+    onClick: () -> Unit,
+) {
+    val courseTitle = NoticeFormat.shortCourse(task.courseName).ifBlank { task.title }
+    val countdown = TaskFormat.countdownText(task, now)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (done) NoticeCapsule else NoticeCard)
+            .border(1.dp, NoticeHairline, RoundedCornerShape(18.dp))
+            .liquidPress(pressedScale = 0.99f, onClick = onClick)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                courseTitle,
+                color = if (done) NoticeMeta else NoticeInk,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!done && countdown.isNotBlank()) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    countdown,
+                    color = NoticeBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(NoticeBlueSoft)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Text(
+            task.title.ifBlank { "课堂教学学生评价表" },
+            color = NoticeSub,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!done) {
+                Text(
+                    "一键评教",
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(BrandGreen)
+                        .liquidPress(pressedScale = 0.94f, onClick = onAutoEval)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+            JumpAppChip(onClick = onOpenChaoxing)
+            NoticeChipButton(label = if (done) "已评价" else "标完成", onClick = onToggleDone)
+        }
+    }
 }
 
 @Composable

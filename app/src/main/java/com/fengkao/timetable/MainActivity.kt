@@ -77,7 +77,7 @@ private fun AppRoot(viewModel: MainViewModel) {
         !state.bootstrapped -> Box(
             Modifier.fillMaxSize().background(SageBg),
             contentAlignment = Alignment.Center,
-        ) { CircularProgressIndicator(color = com.fengkao.timetable.ui.theme.BrandGreen) }
+        ) { CircularProgressIndicator(color = com.fengkao.timetable.ui.theme.BrandInk) }
 
         !state.settings.welcomeCompleted -> WelcomeScreen(viewModel)
 

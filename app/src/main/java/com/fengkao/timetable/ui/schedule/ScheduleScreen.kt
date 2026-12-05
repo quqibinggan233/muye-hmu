@@ -106,6 +106,8 @@ import com.fengkao.timetable.ui.glass.GlassElevation
 import com.fengkao.timetable.ui.glass.liquidGlassSurface
 import com.fengkao.timetable.ui.GlassBarState
 import com.fengkao.timetable.ui.theme.BrandGreen
+import com.fengkao.timetable.ui.theme.BrandInk
+import com.fengkao.timetable.ui.theme.Hairline
 import com.fengkao.timetable.ui.theme.IsDark
 import com.fengkao.timetable.ui.theme.GlassControlColor
 import com.fengkao.timetable.ui.theme.GlassEdge
@@ -176,6 +178,7 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
     }
     var showNoticeCenter by remember { mutableStateOf(false) }
     var webTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var autoEvalTasks by remember { mutableStateOf<List<com.fengkao.timetable.data.xuexitong.TaskItem>>(emptyList()) }
     var showXuexitongLogin by remember { mutableStateOf(false) }
     var detailCourse by remember { mutableStateOf<CourseBlock?>(null) }
     // 「改课表」预填：从课表异动卡把新时间/地点带进添加课程表单，用户确认后才落库
@@ -234,19 +237,12 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
     // 卡片内容的折射源（与底栏完全同机制）
     val scheduleBackdrop = rememberLayerBackdrop()
 
-    // 轻量问候（弱化信息）：三字名取后两字，两字名用全名，无名用“同学”
-    val rawName = state.schedule?.student?.name?.trim().orEmpty()
-    val displayName = if (rawName.length >= 3) rawName.takeLast(2) else rawName.ifEmpty { "同学" }
-    val hour = remember { java.time.LocalTime.now().hour }
-    val (greetEmoji, greetingText) = when (hour) {
-        in 5..8 -> "☀️" to "早安，$displayName。"
-        in 9..11 -> "🌞" to "上午好，$displayName。"
-        in 12..13 -> "🍃" to "午安，$displayName。"
-        in 14..17 -> "🌤️" to "下午好，$displayName。"
-        in 18..19 -> "🌆" to "傍晚好，$displayName。"
-        in 20..21 -> "🌙" to "晚上好，$displayName。"
-        in 22..22 -> "🌃" to "晚安，$displayName。"
-        else -> "🌌" to "夜深了，$displayName。"
+    // 轻量问候已移除，改为紧凑顶部工具栏（第几周 · 周几 + 日期天气 + 日程/搜索/添加），把更多屏幕留给课表。
+    val dateFormatter = remember { java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd") }
+    val headerWeekday = "一二三四五六日"[today.dayOfWeek.value - 1]
+    val headerSubLine = buildString {
+        append(today.format(dateFormatter))
+        weather?.headerLine?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
     }
 
     // 一级信息：正在上 / 下一节课状态（每 30 秒刷新）
@@ -284,6 +280,7 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
             teacher = it.teacher,
             dayPeriod = it.dayPeriod,
             autoFocus = it.autoFocus,
+            course = it.course,
         )
     }
 
@@ -294,43 +291,74 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
             .statusBarsPadding()
     ) {
         if (arrange == null) {
-        Spacer(Modifier.height(2.dp))
-
-        // ---- 头部：大 emoji（完全由天气决定）+ 问候 / 天气详情 ----
+        Spacer(Modifier.height(4.dp))
+        // ---- 紧凑顶部工具栏：周次/日期天气（左）+ 待取/日程/搜索/添加（右） ----
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                greetEmoji,
-                fontSize = 34.sp,
-                // ColorOS 等把 emoji 渲染成方形单色字形：强制用系统彩色 emoji 字体
-                fontFamily = FontFamily(android.graphics.Typeface.create("sans-serif-emoji", android.graphics.Typeface.NORMAL)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { showWeekSheet = true }
+                    .padding(vertical = 2.dp),
+            ) {
                 Text(
-                    greetingText,
-                    fontSize = 22.sp,
+                    "第 ${state.week} 周 · 周$headerWeekday",
+                    fontSize = 19.sp,
+                    lineHeight = 23.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    weather?.headerLine ?: "郑州龙子湖 · 牧野生活",
-                    fontSize = 12.sp,
+                    headerSubLine,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
                     color = InkGray,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            GlassCircleButton(Icons.Filled.Add, "添加", scheduleBackdrop) { showPlusSheet = true }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (pendingParcelCount > 0) {
+                    Text(
+                        "待取 $pendingParcelCount",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (IsDark) Color(0xFFFCD34D) else Color(0xFFB45309),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (IsDark) Color(0x28F59E0B) else Color(0xFFFEF3E2))
+                            .clickable { viewModel.setTab(2) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+                Text(
+                    if (agendaMode) "周课表" else "日程",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ChipSelText,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ChipSelBg.copy(alpha = 0.78f))
+                        .clickable { agendaMode = !agendaMode }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+                GlassCircleButton(Icons.Filled.Search, "搜索课程", scheduleBackdrop, size = 34.dp) { showSearch = true }
+                GlassCircleButton(Icons.Filled.Add, "添加", scheduleBackdrop, size = 34.dp) { showPlusSheet = true }
+            }
         }
 
         // ---- 智能双模卡片：学习通通知 / 临近上课 ----
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             SmartNoticeCard(
                 notices = xuexitong.notices,
@@ -344,58 +372,13 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
                 tasks = xuexitong.tasks,
                 now = nowMillis,
                 changesCount = xuexitong.changes.size,
-                // 与底栏同一套 backdrop：卡片边缘的折射反射课表内容
                 backdrop = scheduleBackdrop,
                 onOpenCenter = { showNoticeCenter = true },
                 onConnect = { showXuexitongLogin = true },
+                onOpenCourse = { detailCourse = it },
             )
         }
-
-        // ---- 周次上下文 + 待取快递提示 + 周课表/日程切换 ----
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "第 ${state.week} 周",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = InkDark,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { showWeekSheet = true }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(term.label, fontSize = 11.sp, color = InkGray, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (pendingParcelCount > 0) {
-                Text(
-                    "待取 $pendingParcelCount 件",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (IsDark) Color(0xFFFCD34D) else Color(0xFFB45309),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (IsDark) Color(0x28F59E0B) else Color(0xFFFEF3E2))
-                        .clickable { viewModel.setTab(2) }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                if (agendaMode) "周课表" else "日程",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = BrandGreen,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ChipSelBg.copy(alpha = 0.7f))
-                    .clickable { agendaMode = !agendaMode }
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-            )
-        }
+        Spacer(Modifier.height(8.dp))
         } else {
             // 排课模式下顶替问候与智能卡的窄条：把可视高度全部让给课表
             ArrangeTopBar(onExit = { arrange = null })
@@ -517,12 +500,18 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
                 showNoticeCenter = false
                 showXuexitongLogin = true
             },
-            onOpenChaoxing = { target -> XuexitongLauncher.open(context, target) },
+            onOpenChaoxing = { target ->
+                if (!XuexitongLauncher.openInApp(context, target)) {
+                    val fallbackUrl = target.url?.takeIf { it.isNotBlank() } ?: XuexitongLauncher.WEB_NOTICE
+                    webTarget = (target.title?.takeIf { it.isNotBlank() } ?: "学习通详情") to fallbackUrl
+                }
+            },
             onOpenUrl = { pageTitle, targetUrl ->
                 showNoticeCenter = false
                 webTarget = pageTitle to targetUrl
             },
             now = nowMillis,
+            evalComment = xuexitong.evalComment,
             onApplyChange = { change ->
                 pendingChange = change
                 showNoticeCenter = false
@@ -530,6 +519,21 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
                 arrange = buildArrangeState(change, courses, settings.termWeeks, termStart)
                 pendingChange = null
             },
+            onEvalCommentChange = xuexitongModel::setEvalComment,
+            onStartAutoEval = { list ->
+                showNoticeCenter = false
+                autoEvalTasks = list
+            },
+        )
+    }
+
+    if (autoEvalTasks.isNotEmpty()) {
+        com.fengkao.timetable.ui.xuexitong.EvaluationAutoRunnerDialog(
+            tasks = autoEvalTasks,
+            commentText = xuexitong.evalComment,
+            cookies = xuexitongModel.webViewCookies(),
+            onTaskCompleted = { key -> xuexitongModel.setTaskDone(key, true) },
+            onDismiss = { autoEvalTasks = emptyList() },
         )
     }
 
@@ -582,7 +586,7 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
                 PlusAction(Icons.Outlined.CalendarMonth, "切换学期 / 周次") { showPlusSheet = false; showWeekSheet = true }
                 PlusAction(Icons.Filled.Refresh, "立即刷新") { showPlusSheet = false; viewModel.refresh() }
                 PlusAction(Icons.Filled.Today, "回到本周") { showPlusSheet = false; viewModel.jumpToday() }
-                HorizontalDivider(color = Color(0xFFE0E0E0))
+                HorizontalDivider(color = Hairline)
                 PlusAction(Icons.AutoMirrored.Outlined.Logout, "退出登录", tint = Color(0xFFD64541)) {
                     showPlusSheet = false
                     viewModel.logout()
@@ -630,7 +634,7 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
                     TextButton(onClick = {
                         viewModel.jumpToday()
                         showWeekSheet = false
-                    }) { Text("回到本周", color = BrandGreen) }
+                    }) { Text("回到本周", color = BrandInk) }
                 }
                 val realWeek = TermCalculator.weekOf(termStart, today)
                 if (today.isBefore(termStart) || realWeek > settings.termWeeks) {
@@ -694,10 +698,20 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
         // 详情页在「查看/编辑」开着时收起：两层 BottomSheet 叠在一起，下层卡片会透上来，
         // 看起来像渲染错位；关掉上层（保存/返回）详情页会原样回来
         if (!noteEditorOpen && noteView == null) {
+            val courseTasks = remember(xuexitong.tasks, course.name) {
+                xuexitong.tasks.filter { com.fengkao.timetable.data.xuexitong.CourseMatch.matchesTask(course.name, it) }
+            }
+            val courseNotices = remember(xuexitong.notices, course.name) {
+                xuexitong.notices.filter { com.fengkao.timetable.data.xuexitong.CourseMatch.matchesNotice(course.name, it) }.take(5)
+            }
             CourseDetailSheet(
                 course = course,
                 periodTimes = settings.periodTimes(),
                 notes = courseNotes,
+                courseTasks = courseTasks,
+                courseNotices = courseNotices,
+                doneTaskKeys = xuexitong.doneTaskKeys,
+                xuexitongLoggedIn = xuexitong.loggedIn,
                 onDismiss = { detailCourse = null },
                 onAddNote = {
                     noteEditor = null
@@ -705,6 +719,13 @@ fun ScheduleScreen(viewModel: MainViewModel, xuexitongModel: XuexitongViewModel)
                 },
                 onOpenNote = { noteView = it },
                 onToggleNoteDone = { viewModel.setCourseNoteDone(it.id, !it.done) },
+                onToggleTaskDone = { key, done -> xuexitongModel.setTaskDone(key, done) },
+                onOpenChaoxing = { target ->
+                    if (!XuexitongLauncher.openInApp(context, target)) {
+                        val fallbackUrl = target.url?.takeIf { it.isNotBlank() } ?: XuexitongLauncher.WEB_NOTICE
+                        webTarget = (target.title?.takeIf { it.isNotBlank() } ?: "学习通详情") to fallbackUrl
+                    }
+                },
             )
         }
         noteView?.let { viewed ->
@@ -785,22 +806,32 @@ private fun WeekAnimatedGrid(
             val target = ((draftTop - 2) * rowPx).toInt().coerceAtLeast(0)
             listScroll.animateScrollTo(target)
         }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(listScroll)
-        ) {
-            ScheduleGrid(
-                weekCourses = wc,
+        Column(Modifier.fillMaxSize()) {
+            ScheduleGridHeader(
                 weekStart = ws,
                 today = dow,
-                periodTimes = settings.periodTimes(),
-                paletteMap = paletteMap,
                 showWeekend = settings.showWeekend,
-                draft = draft,
-                onCourseClick = onCourseClick,
             )
-            Spacer(Modifier.height(116.dp))
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = if (IsDark) Color.White.copy(alpha = 0.08f) else Color(0xFFF1F1F3),
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(listScroll)
+            ) {
+                ScheduleGridBody(
+                    weekCourses = wc,
+                    periodTimes = settings.periodTimes(),
+                    paletteMap = paletteMap,
+                    showWeekend = settings.showWeekend,
+                    draft = draft,
+                    onCourseClick = onCourseClick,
+                )
+                Spacer(Modifier.height(116.dp))
+            }
         }
     }
 }
@@ -812,6 +843,7 @@ private fun GlassCircleButton(
     icon: ImageVector,
     contentDescription: String,
     backdrop: Backdrop,
+    size: androidx.compose.ui.unit.Dp = 44.dp,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -823,7 +855,7 @@ private fun GlassCircleButton(
     )
     Box(
         Modifier
-            .size(44.dp)
+            .size(size)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -832,7 +864,7 @@ private fun GlassCircleButton(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, Modifier.size(20.dp), tint = InkDark)
+        Icon(icon, contentDescription, Modifier.size(if (size < 40.dp) 18.dp else 20.dp), tint = InkDark)
     }
 }
 
@@ -851,7 +883,7 @@ private fun PlusAction(
             .padding(horizontal = 10.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = if (tint == InkDark) BrandGreen else tint)
+        Icon(icon, null, Modifier.size(20.dp), tint = if (tint == InkDark) BrandInk else tint)
         Spacer(Modifier.width(12.dp))
         Text(title, fontSize = 14.sp, color = tint)
     }
@@ -895,10 +927,16 @@ private fun CourseDetailSheet(
     course: CourseBlock,
     periodTimes: List<PeriodTime>,
     notes: List<CourseNote>,
+    courseTasks: List<com.fengkao.timetable.data.xuexitong.TaskItem>,
+    courseNotices: List<com.fengkao.timetable.data.xuexitong.XuexitongNotice>,
+    doneTaskKeys: Set<String>,
+    xuexitongLoggedIn: Boolean,
     onDismiss: () -> Unit,
     onAddNote: () -> Unit,
     onOpenNote: (CourseNote) -> Unit,
     onToggleNoteDone: (CourseNote) -> Unit,
+    onToggleTaskDone: (String, Boolean) -> Unit,
+    onOpenChaoxing: (com.fengkao.timetable.ui.xuexitong.XuexitongLaunchTarget) -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -948,6 +986,16 @@ private fun CourseDetailSheet(
             DetailInfoRow(Icons.Outlined.LocationCity, "校区", course.campus.ifBlank { "—" })
             DetailInfoRow(Icons.Outlined.School, "教学班", course.className.ifBlank { "—" })
 
+            Spacer(Modifier.height(16.dp))
+            CourseXuexitongSection(
+                loggedIn = xuexitongLoggedIn,
+                tasks = courseTasks,
+                notices = courseNotices,
+                doneTaskKeys = doneTaskKeys,
+                onToggleTaskDone = onToggleTaskDone,
+                onOpenChaoxing = onOpenChaoxing,
+            )
+
             Spacer(Modifier.height(18.dp))
             CourseNotesSection(
                 notes = notes,
@@ -977,6 +1025,147 @@ private fun DetailInfoRow(icon: ImageVector, label: String, value: String) {
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+@Composable
+private fun CourseXuexitongSection(
+    loggedIn: Boolean,
+    tasks: List<com.fengkao.timetable.data.xuexitong.TaskItem>,
+    notices: List<com.fengkao.timetable.data.xuexitong.XuexitongNotice>,
+    doneTaskKeys: Set<String>,
+    onToggleTaskDone: (String, Boolean) -> Unit,
+    onOpenChaoxing: (com.fengkao.timetable.ui.xuexitong.XuexitongLaunchTarget) -> Unit,
+) {
+    var expandedNoticeId by remember { mutableStateOf<String?>(null) }
+    val cardBg = if (IsDark) Color(0xFF232329) else Color(0xFFF6F7FA)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("本课作业与通知", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkDark)
+        when {
+            !loggedIn -> Text("连接学习通后可查看本课作业与通知", fontSize = 12.sp, color = InkGray)
+            tasks.isEmpty() && notices.isEmpty() -> Text("暂无本课相关通知或作业", fontSize = 12.sp, color = InkGray)
+            else -> {
+                tasks.forEach { task ->
+                    val done = task.key in doneTaskKeys
+                    val deadline = com.fengkao.timetable.ui.xuexitong.TaskFormat.deadlineText(task)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cardBg)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${task.kind.label} · ${task.title}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (done) InkGray else InkDark,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (deadline.isNotBlank()) {
+                                Text(deadline, fontSize = 11.sp, color = InkGray)
+                            }
+                        }
+                        Text(
+                            "去学习通 ↗",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BrandInk,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(com.fengkao.timetable.ui.theme.BrandGreenSoft)
+                                .clickable {
+                                    onOpenChaoxing(
+                                        com.fengkao.timetable.ui.xuexitong.XuexitongLaunchTarget.fromNotice(
+                                            task.latest,
+                                            titleOverride = task.title,
+                                            preferNativeNotice = false,
+                                        )
+                                    )
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
+                        Text(
+                            if (done) "已完成" else "完成",
+                            fontSize = 11.sp,
+                            color = if (done) BrandInk else InkMid,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .border(1.dp, Hairline, RoundedCornerShape(50))
+                                .clickable { onToggleTaskDone(task.key, !done) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                notices.forEach { notice ->
+                    val expanded = expandedNoticeId == notice.id
+                    val cleanTitle = com.fengkao.timetable.data.xuexitong.NoticeFormat.cleanTitle(notice.title, notice.category)
+                    val cleanContent = com.fengkao.timetable.data.xuexitong.NoticeFormat.cleanContent(
+                        notice.content,
+                        notice.title,
+                        notice.attachmentName,
+                    )
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cardBg)
+                            .clickable { expandedNoticeId = if (expanded) null else notice.id }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${notice.category.label} · ${cleanTitle.ifBlank { notice.title }}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = InkDark,
+                                maxLines = if (expanded) Int.MAX_VALUE else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            val rel = com.fengkao.timetable.data.xuexitong.NoticeFormat.relativeTime(notice.timeMillis)
+                            if (rel.isNotBlank()) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(rel, fontSize = 10.5.sp, color = InkGray)
+                            }
+                        }
+                        if (expanded) {
+                            if (cleanContent.isNotBlank()) {
+                                Text(cleanContent, fontSize = 12.sp, lineHeight = 18.sp, color = InkMid)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Text(
+                                    "去学习通 ↗",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BrandInk,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(com.fengkao.timetable.ui.theme.BrandGreenSoft)
+                                        .clickable {
+                                            onOpenChaoxing(
+                                                com.fengkao.timetable.ui.xuexitong.XuexitongLaunchTarget.fromNotice(
+                                                    notice,
+                                                    titleOverride = cleanTitle,
+                                                    preferNativeNotice = notice.category != com.fengkao.timetable.data.xuexitong.NoticeCategory.HOMEWORK &&
+                                                        notice.category != com.fengkao.timetable.data.xuexitong.NoticeCategory.EVALUATION,
+                                                )
+                                            )
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1082,6 +1271,7 @@ private data class CourseStatus(
     val dayPeriod: String = "",
     /** 正在上课或距上课 ≤ 30 分钟：首页卡片自动切到课程模式。 */
     val autoFocus: Boolean = false,
+    val course: CourseBlock? = null,
 )
 
 private fun durationText(minutes: Long): String =
@@ -1129,6 +1319,7 @@ private fun computeCourseStatus(
                     teacher = c.teacher,
                     dayPeriod = dayPeriodOf(today, c),
                     autoFocus = true,
+                    course = c,
                 )
             }
         }
@@ -1141,6 +1332,7 @@ private fun computeCourseStatus(
                     teacher = c.teacher,
                     dayPeriod = dayPeriodOf(today, c),
                     autoFocus = mins <= 30,
+                    course = c,
                 )
             }
         }
@@ -1156,6 +1348,7 @@ private fun computeCourseStatus(
             "下一节课 · $dayLabel $st", first.name, "$st–${endOf(first.endPeriod)}", first.place,
             teacher = first.teacher,
             dayPeriod = dayPeriodOf(day, first),
+            course = first,
         )
     }
     return if (inTerm) CourseStatus("今日课程已结束", "近期无更多课程", "", "")
@@ -1242,7 +1435,7 @@ private fun AgendaAndRemindersContent(
                         statusLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (statusLabel == "已结束") InkGray else BrandGreen,
+                        color = if (statusLabel == "已结束") InkGray else BrandInk,
                     )
                 }
             }

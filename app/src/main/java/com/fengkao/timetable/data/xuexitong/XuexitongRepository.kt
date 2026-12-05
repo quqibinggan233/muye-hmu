@@ -1,6 +1,7 @@
 package com.fengkao.timetable.data.xuexitong
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,10 +49,14 @@ class XuexitongRepository(context: Context) {
 
     fun localReadIds(): Set<String> = store.localReadIds()
 
-    fun unreadCount(): Int {
+    fun unreadCount(nowMillis: Long = System.currentTimeMillis()): Int {
         val read = store.localReadIds()
         val archived = store.archivedIds()
-        return store.notices().count { it.serverUnread && it.id !in read && it.id !in archived }
+        return store.notices().count {
+            isVisibleRawNotice(it, archivedIds = archived, nowMillis = nowMillis) &&
+                it.serverUnread &&
+                it.id !in read
+        }
     }
 
     fun lastFetchAt(): Long = store.lastFetchAt()
@@ -59,6 +64,10 @@ class XuexitongRepository(context: Context) {
     fun notifyEnabled(): Boolean = store.notifyEnabled()
 
     fun setNotifyEnabled(value: Boolean) = store.setNotifyEnabled(value)
+
+    fun evalComment(): String = store.evalComment()
+
+    fun setEvalComment(value: String) = store.setEvalComment(value)
 
     fun markRead(id: String) {
         store.markLocallyRead(listOf(id))
@@ -92,11 +101,19 @@ class XuexitongRepository(context: Context) {
         store.setArchived(store.archivedIds() + targets)
     }
 
-    fun doneTaskKeys(): Set<String> = store.doneTaskKeys()
+    fun doneTaskKeys(): Set<String> = store.doneTaskKeys() + store.serverDoneTaskKeys()
 
     fun setTaskDone(key: String, done: Boolean) {
         val keys = store.doneTaskKeys().toMutableSet()
-        if (done) keys += key else keys -= key
+        if (done) {
+            keys += key
+        } else {
+            keys -= key
+            val serverKeys = store.serverDoneTaskKeys()
+            if (key in serverKeys) {
+                store.setServerDoneTaskKeys(serverKeys - key)
+            }
+        }
         store.setDoneTaskKeys(keys)
     }
 
@@ -125,23 +142,87 @@ class XuexitongRepository(context: Context) {
         }
     }
 
-    suspend fun refresh(): XuexitongRefresh = withContext(Dispatchers.IO) {
+    suspend fun refresh(deep: Boolean = false): XuexitongRefresh = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!hasSession()) return@withLock XuexitongRefresh.NotConfigured
             try {
                 val first = !store.baselineDone()
-                // 首次多取一页建立较完整的历史；日常轮询只取第一页，降低风控与流量。
-                val fetched = fetchWithRelogin(if (first) 2 else 1)
+                val now = System.currentTimeMillis()
+                // 只抓取近 2 页通知 + 全量作业列表，避免远古历史通知刷屏
+                val pages = if (first || deep) 2 else 1
+                val fetchedNotices = fetchWithRelogin(pages)
+                val shouldSyncWorks = first || deep || (now - store.lastWorkFetchAt() > 10 * 60_000L)
+                val workSync = if (shouldSyncWorks) {
+                    runCatching { api.fetchAllHomeworks() }
+                        .getOrElse { XuexitongApi.CourseHomeworkSync(emptyList(), emptySet(), succeeded = false) }
+                } else {
+                    XuexitongApi.CourseHomeworkSync(emptyList(), emptySet(), succeeded = false)
+                }
+                val fetched = (fetchedNotices + workSync.pendingNotices).distinctBy { it.id }
                 val old = store.notices()
                 val read = store.localReadIds()
-                val merged = mergeNotices(fetched, old, read, first)
+                val merged = mergeNotices(
+                    fetched = fetched,
+                    old = old,
+                    locallyRead = read,
+                    firstBaseline = first,
+                    limit = 100,
+                    replaceCourseWorks = workSync.succeeded,
+                    maxAgeMillis = 21L * 86_400_000L,
+                    nowMillis = now,
+                )
                 store.saveNotices(merged.notices)
-                store.setLastFetchAt(System.currentTimeMillis())
+                store.setLastFetchAt(now)
+                val previousServerDone = store.serverDoneTaskKeys()
+                val builtTasks = NoticeExtract.buildTasks(merged.notices, now)
+                val evalTasks = builtTasks.filter { it.kind == TaskKind.EVALUATION && it.status != TaskStatus.CLOSED }
+                val evalKeys = evalTasks.mapTo(mutableSetOf()) { it.key }
+                val homeworkKeys = builtTasks.filter { it.kind == TaskKind.HOMEWORK }.mapTo(mutableSetOf()) { it.key }
+
+                val homeworkServerDone: Set<String> = if (workSync.succeeded) {
+                    store.setLastWorkFetchAt(now)
+                    val pendingWorkIds = workSync.pendingNotices
+                        .mapNotNull { NoticeExtract.taskRefOf(it).takeIf { id -> id.isNotBlank() } }
+                        .toSet()
+                    val pendingSemantics = workSync.pendingNotices
+                        .mapNotNull { n ->
+                            NoticeExtract.taskSemanticKey(n.sender, n.attachmentName.ifBlank { n.title })
+                                .takeIf { it.isNotBlank() }
+                        }
+                        .toSet()
+                    builtTasks.asSequence()
+                        .filter { it.kind == TaskKind.HOMEWORK }
+                        .filter { t ->
+                            val rawRef = NoticeExtract.taskRefOf(t.latest)
+                            val wKey = rawRef.takeIf { it.isNotBlank() }?.let { "w:$it" }
+                            val sem = NoticeExtract.taskSemanticKey(t.courseName, t.title)
+                            val sKey = sem.takeIf { it.isNotBlank() }?.let { "s:$it" }
+                            val explicitlyCompleted = (wKey != null && wKey in workSync.completedKeys) ||
+                                (sKey != null && sKey in workSync.completedKeys)
+                            val matchesPending = (rawRef.isNotBlank() && rawRef in pendingWorkIds) ||
+                                (sem.isNotBlank() && sem in pendingSemantics)
+                            explicitlyCompleted || (workSync.authoritative && !matchesPending)
+                        }
+                        .map { it.key }
+                        .toSet()
+                } else {
+                    previousServerDone.filterTo(mutableSetOf()) { it in homeworkKeys }
+                }
+
+                val evalServerDone = previousServerDone.filterTo(mutableSetOf()) { it in evalKeys }
+                if (shouldSyncWorks && evalTasks.isNotEmpty()) {
+                    val evalStatus = runCatching { api.checkEvaluationsSubmitted(evalTasks) }.getOrDefault(emptyMap())
+                    for ((key, submitted) in evalStatus) {
+                        if (submitted) evalServerDone += key else evalServerDone -= key
+                    }
+                    Log.d("HmuEvalSync", "checked=${evalStatus.size} done=${evalServerDone.size}")
+                }
+                store.setServerDoneTaskKeys(homeworkServerDone + evalServerDone)
                 if (fetched.isNotEmpty()) store.setBaselineDone()
                 store.setSessionExpired(false)
                 XuexitongRefresh.Success(
                     notices = merged.notices,
-                    unreadCount = merged.unreadCount,
+                    unreadCount = unreadCount(now),
                     newUnread = merged.newUnread,
                     firstBaseline = first,
                 )
